@@ -21,6 +21,7 @@ type Song = {
   title: string;
   englishTitle: string;
   lyrics: string;
+  key?: string;
 };
 
 type SongListNavigationProp = NativeStackNavigationProp<RootStackParamList, 'SongList'>;
@@ -35,6 +36,7 @@ const mapApiSongs = (items: SDAHymn[]): Song[] => {
       title,
       englishTitle: item.englishTitleOld || '',
       lyrics,
+      key: item.key || '',
     };
   });
 };

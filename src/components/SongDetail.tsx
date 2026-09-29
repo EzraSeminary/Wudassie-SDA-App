@@ -21,7 +21,6 @@ import LyricSelectionSheet from './LyricSelectionSheet';
 import HymnImageCreator from './HymnImageCreator';
 import SuggestEditSheet from './SuggestEditSheet';
 import { hymnalService, SDAHymn } from '../services/hymnalService';
-import { getCongregationalPitch } from '../utils/hymnPitch';
 import tw from '../../tailwind';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
@@ -38,6 +37,7 @@ const mapSdaSongForDetail = (item: SDAHymn, fallbackNumber: number) => ({
   title: item.newHymnalTitle || item.title || item.oldHymnalTitle || `Song ${item.number ?? fallbackNumber}`,
   englishTitle: item.englishTitleOld || '',
   lyrics: item.newHymnalLyrics || item.lyrics || item.oldHymnalLyrics || '',
+  key: item.key || '',
 });
 
 const SongDetail = () => {
@@ -65,7 +65,7 @@ const SongDetail = () => {
   const [isImageCreatorVisible, setIsImageCreatorVisible] = useState(false);
   const [fullSongData, setFullSongData] = useState<SDAHymn | null>(null);
   const [allSongs, setAllSongs] = useState<SDAHymn[]>([]);
-  const pitchRecommendation = getCongregationalPitch(song.englishTitle, songNumber);
+  const displayedKeySignature = fullSongData?.key || song.key || '';
 
   // Animated interpolations for collapsing header
   const subtitleOpacity = scrollY.interpolate({
@@ -315,23 +315,25 @@ const SongDetail = () => {
                   <ArrowLeftIcon size={24} color={accentColor} />
                 </View>
               </TouchableWithoutFeedback>
-              <View
-                style={[
-                  tw`ml-1 px-3 py-2 rounded-2xl flex-row items-center`,
-                  { backgroundColor: `${accentColor}1F` },
-                ]}
-              >
-                <Text
+              {displayedKeySignature ? (
+                <View
                   style={[
-                    tw`font-nokia-bold text-sm`,
-                    getDefaultFontStyle('bold'),
-                    { color: accentColor },
+                    tw`ml-1 px-3 py-2 rounded-2xl flex-row items-center`,
+                    { backgroundColor: `${accentColor}1F` },
                   ]}
-                  numberOfLines={1}
                 >
-                  {pitchRecommendation.label}
-                </Text>
-              </View>
+                  <Text
+                    style={[
+                      tw`font-nokia-bold text-sm`,
+                      getDefaultFontStyle('bold'),
+                      { color: accentColor },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {displayedKeySignature}
+                  </Text>
+                </View>
+              ) : null}
             </View>
             <View style={tw`flex-row items-center`}>
               <TouchableOpacity onPress={handleToggleFavorite} style={tw`p-2`}>
@@ -538,6 +540,7 @@ const SongDetail = () => {
             newHymnalTitle: song.title,
             newHymnalLyrics: song.lyrics,
             englishTitleOld: song.englishTitle,
+            key: song.key,
           }}
         />
         <LyricSelectionSheet

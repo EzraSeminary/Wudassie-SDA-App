@@ -22,6 +22,7 @@ interface HymnalSong {
   title: string;
   lyrics: string;
   englishTitle?: string;
+  key?: string;
   type: 'hymnal';
 }
 
@@ -66,6 +67,7 @@ const FavoritesList = () => {
             title: song.newHymnalTitle || song.title || song.oldHymnalTitle || `Song ${number}`,
             lyrics: song.newHymnalLyrics || song.lyrics || song.oldHymnalLyrics || '',
             englishTitle: song.englishTitleOld || '',
+            key: song.key || '',
             type: 'hymnal',
           };
         });
@@ -105,6 +107,7 @@ const FavoritesList = () => {
             title: song.newHymnalTitle || song.title || song.oldHymnalTitle || `Song ${number}`,
             lyrics: song.newHymnalLyrics || song.lyrics || song.oldHymnalLyrics || '',
             englishTitle: song.englishTitleOld || '',
+            key: song.key || '',
             type: 'hymnal',
           };
         }));
@@ -175,6 +178,7 @@ const FavoritesList = () => {
         title: song.title,
         lyrics: song.lyrics,
         englishTitle: song.englishTitle,
+        key: song.key,
       };
       navigation.navigate('SongDetail', { song: hymnalSong, songNumber: songIndex + 1 });
     }

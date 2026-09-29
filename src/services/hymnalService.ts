@@ -34,6 +34,7 @@ export interface SDAHymn {
   newHymnalLyrics?: string;
   englishTitleOld?: string;
   oldHymnalLyrics?: string;
+  key?: string;
   sheet_music?: string[];
   audio?: string;
   category?: string;
