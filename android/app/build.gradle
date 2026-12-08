@@ -57,7 +57,7 @@ react {
 /**
  * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
  */
-def enableProguardInReleaseBuilds = false
+def enableProguardInReleaseBuilds = true
 
 /**
  * The preferred build flavor of JavaScriptCore (JSC)
@@ -80,7 +80,9 @@ def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
  * needs. For sideloading to most modern phones, use the arm64-v8a release APK.
  */
 def enableSeparateBuildsForEachCPUArchitecture = true
-def wudassieVersionCode = 8
+// Keep new bundles above the older per-ABI APKs (up to 11003004), so Play can
+// offer the bundle as an upgrade to every existing installation.
+def wudassieVersionCode = 16000000
 def abiVersionCodes = ["armeabi-v7a": 1, "arm64-v8a": 2, "x86": 3, "x86_64": 4]
 
 def wudassieUploadStorePath = project.findProperty('WUDASSIE_UPLOAD_STORE_FILE')
@@ -98,6 +100,7 @@ if (isReleaseBuildRequested && !useWudassieReleaseSigning) {
 
 android {
     ndkVersion rootProject.ext.ndkVersion
+
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
@@ -107,7 +110,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode wudassieVersionCode
-        versionName "1.1"
+        versionName "1.5.2"
     }
     splits {
         abi {
@@ -140,6 +143,7 @@ android {
         release {
             signingConfig signingConfigs.release
             minifyEnabled enableProguardInReleaseBuilds
+            shrinkResources enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
     }
@@ -149,7 +153,7 @@ android.applicationVariants.configureEach { variant ->
     variant.outputs.each { output ->
         def abi = output.getFilter(com.android.build.OutputFile.ABI)
         if (abi != null) {
-            output.versionCodeOverride = wudassieVersionCode * 1000 + abiVersionCodes.get(abi)
+            output.versionCodeOverride = wudassieVersionCode + abiVersionCodes.get(abi)
         }
     }
 }
