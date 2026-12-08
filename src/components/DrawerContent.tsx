@@ -1,4 +1,3 @@
-// filepath: /Users/amanwtsegaw/Desktop/Melak_Project/Application/Test/WudassieApp/src/components/DrawerContent.tsx
 import React from 'react';
 import { View, Text, Switch } from 'react-native';
 import Slider from '@react-native-community/slider';

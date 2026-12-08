@@ -178,7 +178,7 @@ export const youtubeService = {
     }
   },
 
-  async getLinks(): Promise<YouTubeLink[]> {
+  async getLinks(strict = false): Promise<YouTubeLink[]> {
     try {
       let lastError: unknown = null;
       let responseData: unknown = [];
@@ -220,6 +220,7 @@ export const youtubeService = {
 
       return linksToPersist;
     } catch (error) {
+      if (strict) throw error;
       if (__DEV__) {
         console.error('Error fetching YouTube links:', error);
       }

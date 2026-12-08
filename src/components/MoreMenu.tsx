@@ -3,10 +3,8 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Modal,
-  TouchableWithoutFeedback,
 } from 'react-native';
-import { MusicalNoteIcon, DocumentTextIcon } from 'react-native-heroicons/outline';
+import { MusicalNoteIcon, DocumentTextIcon, PhotoIcon } from 'react-native-heroicons/outline';
 import { useSelector } from 'react-redux';
 import { RootState } from '../store';
 import tw from '../../tailwind';
@@ -21,6 +19,7 @@ interface MoreMenuProps {
   onFontSize?: () => void;
   onSheetMusic?: () => void;
   onAudio?: () => void;
+  onExportImages?: () => void;
   hasSheetMusic?: boolean;
   hasAudio?: boolean;
 }
@@ -30,6 +29,7 @@ const MoreMenu: React.FC<MoreMenuProps> = ({
   onClose,
   onSheetMusic,
   onAudio,
+  onExportImages,
   hasSheetMusic = false,
   hasAudio = false,
 }) => {
@@ -66,6 +66,16 @@ const MoreMenu: React.FC<MoreMenuProps> = ({
   );
 
   const menuItems = [
+    {
+      id: 'exportImages',
+      label: 'Download All Slides',
+      icon: PhotoIcon,
+      onPress: () => {
+        onExportImages?.();
+        bottomSheetRef.current?.close();
+      },
+      show: true,
+    },
     {
       id: 'sheetMusic',
       label: 'Sheet Music',
@@ -151,4 +161,3 @@ const MoreMenu: React.FC<MoreMenuProps> = ({
 };
 
 export default MoreMenu;
-

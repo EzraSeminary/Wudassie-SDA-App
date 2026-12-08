@@ -1,4 +1,5 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import { SearchHistory, useSearchHistory } from '../hooks/useSearchHistory';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {FlatList, Text, View, TextInput, TouchableWithoutFeedback, TouchableOpacity, Platform} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -10,7 +11,7 @@ import { BookOpenIcon, MagnifyingGlassIcon as OutlineSearchIcon, XMarkIcon as So
 import { HeartIcon as SolidHeartIcon, HashtagIcon as SolidHashtagIcon } from 'react-native-heroicons/solid';
 import { HeartIcon as OutlineHeartIcon } from 'react-native-heroicons/outline';
 import NumpadModal from './NumpadModal';
-import { useFloatingButtonLayout } from '../utils/platformUtils';
+import { circularButtonShadow, useFloatingButtonLayout } from '../utils/platformUtils';
 import {loadFavorites, toggleFavorite} from '../store/favoritesSlice';
 import { hymnalService, SDAHymn } from '../services/hymnalService';
 import tw from '../../tailwind';
@@ -18,6 +19,7 @@ import { GlassBackground, GlassGradientBorder, glassSurface, useGlassTheme } fro
 
 type Song = {
   id: string;
+  number: number;
   title: string;
   englishTitle: string;
   lyrics: string;
@@ -33,6 +35,7 @@ const mapApiSongs = (items: SDAHymn[]): Song[] => {
     const lyrics = item.newHymnalLyrics || item.lyrics || item.oldHymnalLyrics || '';
     return {
       id: item.id || `hymnal-${resolvedNumber}`,
+      number: resolvedNumber,
       title,
       englishTitle: item.englishTitleOld || '',
       lyrics,
@@ -51,6 +54,7 @@ const SongList = () => {
 
   const [isSearchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const { history, remember } = useSearchHistory('search.hymnal.v1');
   const navigation = useNavigation<SongListNavigationProp>();
   const glass = useGlassTheme();
   const dispatch: AppDispatch = useDispatch();
@@ -59,10 +63,10 @@ const SongList = () => {
   const listPerformanceProps = Platform.OS === 'android'
     ? {
         removeClippedSubviews: true,
-        initialNumToRender: 8,
-        maxToRenderPerBatch: 6,
-        updateCellsBatchingPeriod: 50,
-        windowSize: 7,
+        initialNumToRender: 10,
+        maxToRenderPerBatch: 8,
+        updateCellsBatchingPeriod: 32,
+        windowSize: 9,
       }
     : {};
 
@@ -78,7 +82,7 @@ const SongList = () => {
       setSongs(mapApiSongs(immediateSongs));
 
       try {
-        const apiData = await hymnalService.getSDAHymnsFromApi();
+        const apiData = await hymnalService.getImmediateSDAHymns();
         if (apiData && apiData.length > 0) {
           setSongs(mapApiSongs(apiData));
         }
@@ -120,19 +124,21 @@ const SongList = () => {
   const handleOpenNumpad = () => setNumpadVisible(true);
   const handleCloseNumpad = () => setNumpadVisible(false);
   const handleToggleSearch = () => {
+    if (isSearchVisible) remember(searchQuery);
     setSearchVisible(!isSearchVisible);
     if (isSearchVisible) {
       setSearchQuery('');
     }
   };
 
-  const handleToggleFavorite = (songId: string, songTitle: string) => {
+  const handleToggleFavorite = useCallback((songId: string, songTitle: string) => {
     dispatch(toggleFavorite(songId, songTitle));
-  };
+  }, [dispatch]);
 
   const filteredSongs = useMemo(() => {
     if (searchQuery.trim() === '') return songs;
-    const query = searchQuery.toLowerCase();
+    const query = searchQuery.trim().toLowerCase();
+    if (/^\d+$/.test(query)) return songs.filter((song) => song.number === Number(query));
     return songs.filter((song) =>
       song.title.toLowerCase().includes(query) ||
       song.englishTitle.toLowerCase().includes(query) ||
@@ -144,24 +150,25 @@ const SongList = () => {
     return new Map(songs.map((song, index) => [song.id, index]));
   }, [songs]);
 
-  const handleSelect = (song: Song, _index: number) => {
-    // Find the original index in the full songs array
-    const originalIndex = songIndexById.get(song.id);
-    if (originalIndex === undefined) return;
-    navigation.navigate('SongDetail', {song, songNumber: originalIndex + 1});
-  };
+  const songByNumber = useMemo(() => {
+    return new Map(songs.map((song) => [song.number, song]));
+  }, [songs]);
+
+  const handleSelect = useCallback((song: Song, _index: number) => {
+    remember(searchQuery);
+    navigation.navigate('SongDetail', {song, songNumber: song.number});
+  }, [navigation, remember, searchQuery]);
 
   const handleJumpToSong = (songNumber: number) => {
-    const songIndex = songNumber - 1;
-    const song = songs[songIndex];
+    const song = songByNumber.get(songNumber) || songs[songNumber - 1];
     if (!song) return;
     navigation.navigate('SongDetail', {song, songNumber});
   };
 
-  const renderSongItem = ({item, index}: {item: Song; index: number}) => {
+  const renderSongItem = useCallback(({item, index}: {item: Song; index: number}) => {
     // Find the original song number
     const originalIndex = songIndexById.get(item.id) ?? index;
-    const songNumber = originalIndex + 1;
+    const songNumber = item.number || originalIndex + 1;
     const songId = item.id;
     const isFavorite = favoriteIds.includes(songId);
 
@@ -194,7 +201,7 @@ const SongList = () => {
         </TouchableOpacity>
       </TouchableOpacity>
     );
-  };
+  }, [favoriteIds, glass, handleSelect, handleToggleFavorite, songIndexById]);
 
   return (
     <GlassBackground>
@@ -207,7 +214,7 @@ const SongList = () => {
               Hymnal Songs
             </Text>
           </View>
-          <TouchableWithoutFeedback onPress={handleToggleSearch}>
+          <TouchableWithoutFeedback accessibilityRole="button" accessibilityLabel="Search songs" onPress={handleToggleSearch}>
             <View style={tw`p-2`}>
               {isSearchVisible ? (
                 <SolidXMarkIcon size={24} color={glass.text} />
@@ -232,8 +239,10 @@ const SongList = () => {
                 placeholderTextColor={glass.mutedText}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
+                onSubmitEditing={() => remember(searchQuery)}
                 autoFocus
               />
+              {!searchQuery.trim() ? <SearchHistory history={history} onSelect={setSearchQuery} /> : null}
             </View>
           )}
 
@@ -262,18 +271,14 @@ const SongList = () => {
 
       {/* Floating Circular Numpad Button */}
       <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Open song number pad"
         onPress={handleOpenNumpad}
         style={[
           tw`absolute right-5 w-16 h-16 rounded-full items-center justify-center`,
           { bottom: floatingButtonBottom },
-          {
-            backgroundColor: glass.accent,
-            shadowColor: glass.accent,
-            shadowOffset: { width: 0, height: 2 },
-            shadowOpacity: 0.3,
-            shadowRadius: 8,
-            elevation: 4,
-          },
+          { backgroundColor: glass.accent },
+          circularButtonShadow(glass.accent, 0.3, 8, 2),
         ]}
         activeOpacity={0.8}
       >

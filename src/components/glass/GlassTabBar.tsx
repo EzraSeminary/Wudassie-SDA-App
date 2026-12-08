@@ -61,15 +61,8 @@ const labelForRoute = (name: string) => {
 const GlassTabBar = ({ state, descriptors, navigation }: BottomTabBarProps) => {
   const glass = useGlassTheme();
   const insets = useSafeAreaInsets();
-  const focusedDescriptor = descriptors[state.routes[state.index]?.key];
-  const tabBarStyle = StyleSheet.flatten(focusedDescriptor?.options.tabBarStyle);
-  const shouldHide = (tabBarStyle as { display?: string } | undefined)?.display === 'none';
   const bottomFadeOpacity = getBottomFadeOpacity(glass.isDarkMode);
   const bottomFadeColor = glass.isDarkMode ? glass.base : glass.horizon;
-
-  if (shouldHide) {
-    return null;
-  }
 
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 8) }]}>
@@ -145,7 +138,7 @@ const GlassTabBar = ({ state, descriptors, navigation }: BottomTabBarProps) => {
                 key={route.key}
                 accessibilityRole="button"
                 accessibilityState={focused ? { selected: true } : {}}
-                accessibilityLabel={descriptor.options.tabBarAccessibilityLabel}
+                accessibilityLabel={descriptor.options.tabBarAccessibilityLabel ?? label}
                 testID={descriptor.options.tabBarButtonTestID}
                 onPress={onPress}
                 onLongPress={onLongPress}
@@ -180,6 +173,7 @@ const GlassTabBar = ({ state, descriptors, navigation }: BottomTabBarProps) => {
 
 const styles = StyleSheet.create({
   wrap: {
+    zIndex: 20,
     position: 'absolute',
     left: 0,
     right: 0,

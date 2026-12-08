@@ -4,7 +4,7 @@ import { hymnalService } from './hymnalService';
 
 export const LAST_SYNC_KEY = 'last_sync_timestamp';
 
-const SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const SYNC_INTERVAL_MS = 14 * 24 * 60 * 60 * 1000;
 
 type SyncOptions = {
   respectSyncInterval?: boolean;
@@ -34,7 +34,7 @@ export const syncService = {
       // Check for updates every 24 hours
       if (respectSyncInterval && lastSync && currentTime - parseInt(lastSync, 10) < SYNC_INTERVAL_MS) {
         if (__DEV__) {
-          console.log('Skipping sync - last sync was less than 24 hours ago');
+          console.log('Skipping sync - last sync was less than two weeks ago');
         }
         return false;
       }

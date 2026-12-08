@@ -1,3 +1,4 @@
+import { SearchHistory, useSearchHistory } from '../../hooks/useSearchHistory';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
@@ -14,7 +15,7 @@ import {
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useFloatingButtonLayout } from '../../utils/platformUtils';
+import { circularButtonShadow, useFloatingButtonLayout } from '../../utils/platformUtils';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState, AppDispatch } from '../../store';
 import { RootStackParamList } from '../../../App';
@@ -58,6 +59,7 @@ const HagerignaList = () => {
   const [isNumpadVisible, setNumpadVisible] = useState(false);
   const [isSearchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const { history, remember } = useSearchHistory('search.hagerigna.v1');
   const [viewMode, setViewMode] = useState<ViewMode>('songs');
   const [selectedSinger, setSelectedSinger] = useState<string | null>(null);
   const [selectedAlbum, setSelectedAlbum] = useState<AlbumItem | null>(null);
@@ -102,7 +104,7 @@ const HagerignaList = () => {
       setLoading(false);
 
       try {
-        const apiSongs = await hymnalService.getHagerignaHymnsFromApi();
+        const apiSongs = await hymnalService.getImmediateHagerignaHymns();
         if (apiSongs && apiSongs.length > 0) {
           setSongs(apiSongs);
         }
@@ -228,13 +230,14 @@ const HagerignaList = () => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) return list;
 
+    if (/^\d+$/.test(query)) return list.filter((song) => (songIndexById.get(song.id) ?? -1) + 1 === Number(query));
     return list.filter((song) =>
       song.title.toLowerCase().includes(query) ||
       (song.artist || '').toLowerCase().includes(query) ||
       song.id.toString().includes(query) ||
       (song.song || '').toLowerCase().includes(query)
     );
-  }, [normalizedSongs, viewMode, selectedSinger, selectedAlbum, searchQuery]);
+  }, [normalizedSongs, viewMode, selectedSinger, selectedAlbum, searchQuery, songIndexById]);
 
   const filteredSingers = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -254,6 +257,7 @@ const HagerignaList = () => {
   const handleOpenNumpad = () => setNumpadVisible(true);
   const handleCloseNumpad = () => setNumpadVisible(false);
   const handleToggleSearch = () => {
+    if (isSearchVisible) remember(searchQuery);
     setSearchVisible(!isSearchVisible);
     if (isSearchVisible) {
       setSearchQuery('');
@@ -261,6 +265,7 @@ const HagerignaList = () => {
   };
 
   const handleSelect = (song: HagerignaHymn) => {
+    remember(searchQuery);
     const songIndex = songIndexById.get(song.id);
     if (songIndex === undefined) return;
     navigation.navigate('HagerignaDetail', { song, songNumber: songIndex + 1 });
@@ -517,7 +522,7 @@ const HagerignaList = () => {
               Hagerigna Songs
             </Text>
           </View>
-          <TouchableWithoutFeedback onPress={handleToggleSearch}>
+          <TouchableWithoutFeedback accessibilityRole="button" accessibilityLabel="Search songs" onPress={handleToggleSearch}>
             <View style={tw`p-2`}>
               {isSearchVisible ?
                 <SolidXMarkIcon size={24} color={glass.text} /> :
@@ -542,9 +547,11 @@ const HagerignaList = () => {
                 placeholder={searchPlaceholder}
                 placeholderTextColor={glass.mutedText}
                 value={searchQuery}
-                onChangeText={setSearchQuery}
+                onChangeText={(query) => { setSearchQuery(query); if (/^\d+$/.test(query.trim())) setViewMode('songs'); }}
+                onSubmitEditing={() => remember(searchQuery)}
                 autoFocus
               />
+              {!searchQuery.trim() ? <SearchHistory history={history} onSelect={(query) => { setSearchQuery(query); if (/^\d+$/.test(query.trim())) setViewMode('songs'); }} /> : null}
             </View>
           )}
 
@@ -634,18 +641,14 @@ const HagerignaList = () => {
       {/* Floating Circular Numpad Button */}
       {viewMode !== 'singers' && viewMode !== 'albums' ? (
         <TouchableOpacity
-          onPress={handleOpenNumpad}
+          accessibilityRole="button"
+        accessibilityLabel="Open song number pad"
+        onPress={handleOpenNumpad}
           style={[
             tw`absolute right-5 w-16 h-16 rounded-full items-center justify-center`,
             { bottom: floatingButtonBottom },
-            {
-              backgroundColor: glass.accent,
-              shadowColor: glass.accent,
-              shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.3,
-              shadowRadius: 8,
-              elevation: 8,
-            },
+            { backgroundColor: glass.accent },
+            circularButtonShadow(glass.accent),
           ]}
           activeOpacity={0.8}
         >

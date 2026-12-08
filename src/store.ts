@@ -1,4 +1,3 @@
-// filepath: /Users/amanwtsegaw/Desktop/Melak_Project/Application/Test/WudassieApp/src/store.ts
 import { configureStore, createSlice, PayloadAction, ThunkAction, Action, createAsyncThunk } from '@reduxjs/toolkit';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import favoritesReducer from './store/favoritesSlice';

@@ -1,9 +1,15 @@
-import { Platform, StatusBar } from 'react-native';
+import { Platform, StatusBar, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMemo } from 'react';
 
 export const isAndroid = Platform.OS === 'android';
 export const isIOS = Platform.OS === 'ios';
+
+export const circularButtonShadow = (color: string, opacity = 0.3, radius = 8, offsetY = 4): ViewStyle => (
+  Platform.OS === 'ios'
+    ? { shadowColor: color, shadowOffset: { width: 0, height: offsetY }, shadowOpacity: opacity, shadowRadius: radius }
+    : { elevation: 0, shadowOpacity: 0 }
+);
 
 export const getStatusBarHeight = () => {
   if (isAndroid) {

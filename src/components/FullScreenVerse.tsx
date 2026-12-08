@@ -12,11 +12,11 @@ import {
   PanResponder,
 } from 'react-native';
 import { useSelector } from 'react-redux';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useIsFocused } from '@react-navigation/native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowsPointingInIcon, ChevronLeftIcon, ChevronRightIcon } from 'react-native-heroicons/outline';
 import { RootState } from '../store';
 import tw from '../../tailwind';
-import { useNavigation } from '@react-navigation/native';
 import KeepAwake from 'react-native-keep-awake';
 import Orientation from 'react-native-orientation-locker';
 import SystemNavigationBar from 'react-native-system-navigation-bar';
@@ -41,15 +41,16 @@ interface LyricSection {
   content: string;
 }
 
-type ParentNavigator = {
-  setOptions: (options: { tabBarStyle: { display: 'none' | 'flex' } }) => void;
-  getParent?: () => ParentNavigator | undefined;
-};
-
 const FullScreenVerse: React.FC<FullScreenVerseProps> = ({ song, isVisible, onClose }) => {
+  const insets = useSafeAreaInsets();
+  const bottomBarSpace = 86 + insets.bottom;
   const fontSize = useSelector((state: RootState) => state.fontSize.fontSize);
   const glass = useGlassTheme();
-  const navigation = useNavigation();
+  const focused = useIsFocused();
+  const closeRef = React.useRef(onClose);
+  closeRef.current = onClose;
+  const glassRef = React.useRef(glass);
+  glassRef.current = glass;
   const [currentSection, setCurrentSection] = useState(0);
   const [lyricSections, setLyricSections] = useState<LyricSection[]>([]);
   const [screenDimensions, setScreenDimensions] = useState(Dimensions.get('window'));
@@ -65,30 +66,8 @@ const FullScreenVerse: React.FC<FullScreenVerseProps> = ({ song, isVisible, onCl
     lyricSectionsRef.current = lyricSections;
   }, [lyricSections]);
 
-  // This effect handles showing/hiding the tab bar and status bar
   useEffect(() => {
-    const parentNavigators: ParentNavigator[] = [];
-    let parentNav = navigation.getParent() as ParentNavigator | undefined;
-    while (parentNav) {
-      parentNavigators.push(parentNav);
-      parentNav = parentNav.getParent?.();
-    }
-
-    if (isVisible) {
-      // Hide the tab bar
-      parentNavigators.forEach((parent) => parent?.setOptions({
-        tabBarStyle: { display: 'none' },
-      }));
-    } else {
-      // Restore the tab bar
-      parentNavigators.forEach((parent) => parent?.setOptions({
-        tabBarStyle: { display: 'flex' },
-      }));
-    }
-  }, [isVisible, navigation]);
-
-  useEffect(() => {
-    if (!isVisible) {
+    if (!isVisible || !focused) {
       return undefined;
     }
 
@@ -111,11 +90,11 @@ const FullScreenVerse: React.FC<FullScreenVerseProps> = ({ song, isVisible, onCl
         SystemNavigationBar.fullScreen(false).catch(() => {});
         SystemNavigationBar.navigationShow().catch(() => {});
         SystemNavigationBar.setFitsSystemWindows(true).catch(() => {});
-        SystemNavigationBar.setNavigationColor(glass.base, glass.isDarkMode ? 'light' : 'dark', 'navigation').catch(() => {});
+        SystemNavigationBar.setNavigationColor(glassRef.current.base, glassRef.current.isDarkMode ? 'light' : 'dark', 'navigation').catch(() => {});
         SystemNavigationBar.setNavigationBarContrastEnforced(false).catch(() => {});
       }
     };
-  }, [glass.base, glass.isDarkMode, isVisible]);
+  }, [isVisible, focused]);
 
   // Parse lyrics into sections
   const parseLyrics = (lyrics: string): LyricSection[] => {
@@ -155,11 +134,13 @@ const FullScreenVerse: React.FC<FullScreenVerseProps> = ({ song, isVisible, onCl
   };
 
   const handleClose = useCallback(() => {
-    onClose();
-  }, [onClose]);
+    setIsFontSizePopupVisible(false);
+    closeRef.current();
+  }, []);
+  useEffect(() => { if (!focused && isVisible) handleClose(); }, [focused, handleClose, isVisible]);
 
   useEffect(() => {
-    if (isVisible && song) {
+    if (isVisible) {
       // Parse the lyrics
       const sections = parseLyrics(song.lyrics || song.verse || '');
       setLyricSections(sections);
@@ -186,7 +167,7 @@ const FullScreenVerse: React.FC<FullScreenVerseProps> = ({ song, isVisible, onCl
       setLyricSections([]);
       setCurrentSection(0);
     }
-  }, [isVisible, song, handleClose]);
+  }, [isVisible, song.lyrics, song.verse, handleClose]);
 
 
 
@@ -207,9 +188,9 @@ const FullScreenVerse: React.FC<FullScreenVerseProps> = ({ song, isVisible, onCl
 
   const panResponder = React.useMemo(
     () => PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gestureState) => (
+      onMoveShouldSetPanResponder: (_, gestureState) => (!isFontSizePopupVisible && (
         Math.abs(gestureState.dx) > 28 && Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.35
-      ),
+      )),
       onPanResponderRelease: (_, gestureState) => {
         if (Math.abs(gestureState.dx) < 56) {
           return;
@@ -222,7 +203,7 @@ const FullScreenVerse: React.FC<FullScreenVerseProps> = ({ song, isVisible, onCl
         }
       },
     }),
-    [],
+    [isFontSizePopupVisible],
   );
 
   const handleOpenFontSizePopup = () => setIsFontSizePopupVisible(true);
@@ -248,7 +229,7 @@ const FullScreenVerse: React.FC<FullScreenVerseProps> = ({ song, isVisible, onCl
         style={tw`flex-1`}
         edges={[]}
       >
-        <View style={tw`flex-1 relative`}>
+        <View style={[tw`flex-1 relative`, { marginBottom: bottomBarSpace }]}>
           {/* Header */}
           <View style={tw`flex-row items-center justify-between px-6 py-4 `}>
             <View style={tw`flex-1`}>
@@ -264,7 +245,7 @@ const FullScreenVerse: React.FC<FullScreenVerseProps> = ({ song, isVisible, onCl
             </View>
 
             {/* Font Size Button */}
-            <TouchableWithoutFeedback onPress={handleOpenFontSizePopup}>
+            <TouchableWithoutFeedback accessibilityRole="button" accessibilityLabel="Reading settings" onPress={handleOpenFontSizePopup}>
               <View style={tw`p-2 mr-2`}>
                 <Text style={[tw`font-nokia-bold text-lg`, { color: glass.text }]}>Aa</Text>
               </View>

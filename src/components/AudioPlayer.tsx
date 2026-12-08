@@ -200,6 +200,8 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const [engineReady, setEngineReady] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const playingRef = useRef(false);
+  const pendingPlaybackRef = useRef<boolean | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [sliderValue, setSliderValue] = useState(0);
@@ -219,6 +221,8 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
   useEffect(() => {
     if (!visible) {
+      playingRef.current = false;
+      pendingPlaybackRef.current = null;
       setEngineReady(false);
       setIsLoaded(false);
       setIsPlaying(false);
@@ -231,6 +235,8 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     }
 
     setIsLoaded(false);
+    playingRef.current = false;
+    pendingPlaybackRef.current = null;
     setIsPlaying(false);
     setCurrentTime(0);
     setDuration(0);
@@ -287,7 +293,12 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
       if (payload.type === 'progress') {
         const nextCurrentTime = Number(payload.currentTime || 0);
         const nextDuration = Number(payload.duration || 0);
-        setIsPlaying(Boolean(payload.isPlaying));
+        const playing = Boolean(payload.isPlaying);
+        if (pendingPlaybackRef.current === null || pendingPlaybackRef.current === playing) {
+          pendingPlaybackRef.current = null;
+          playingRef.current = playing;
+          setIsPlaying(playing);
+        }
         setCurrentTime(nextCurrentTime);
         setDuration(nextDuration);
         if (!isDragging) {
@@ -297,7 +308,12 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
       }
 
       if (payload.type === 'playback') {
-        setIsPlaying(Boolean(payload.isPlaying));
+        const playing = Boolean(payload.isPlaying);
+        if (pendingPlaybackRef.current === null || pendingPlaybackRef.current === playing) {
+          pendingPlaybackRef.current = null;
+          playingRef.current = playing;
+          setIsPlaying(playing);
+        }
         if (!payload.isPlaying && payload.finished) {
           setSliderValue(Number(duration || 0));
           setCurrentTime(Number(duration || 0));
@@ -306,6 +322,9 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
       }
 
       if (payload.type === 'error') {
+        pendingPlaybackRef.current = null;
+        playingRef.current = false;
+        setIsPlaying(false);
         setErrorMessage(String(payload.message || 'Failed to load MIDI file'));
       }
     } catch (error) {
@@ -317,6 +336,10 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     if (!isLoaded) {
       return;
     }
+    const nextPlaying = !playingRef.current;
+    pendingPlaybackRef.current = nextPlaying;
+    playingRef.current = nextPlaying;
+    setIsPlaying(nextPlaying);
     postToMidiEngine({ type: 'togglePlayback' });
   };
 

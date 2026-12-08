@@ -5,14 +5,14 @@
  * @format
  */
 
-import React, { useEffect, useState } from 'react';
-import { NavigationContainer, getFocusedRouteNameFromRoute } from '@react-navigation/native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Provider, useSelector, useDispatch } from 'react-redux';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { AppState, StatusBar, Platform, Text, TextInput } from 'react-native';
+import { InteractionManager, AppState, StatusBar, Platform, Text, TextInput } from 'react-native';
 import store, { RootState, loadTheme, loadFontSize, loadKeepDisplayOn, AppDispatch } from './src/store';
 import { getNokiaFontName } from './src/utils/platformUtils';
 import SongList from './src/components/SongList';
@@ -20,7 +20,10 @@ import SongDetail from './src/components/SongDetail';
 import HagerignaList from './src/components/Hagerigna/HagerignaList';
 import HagerignaDetail from './src/components/Hagerigna/HagerignaDetail';
 import Settings from './src/components/Settings/Settings';
-import MusicPlayer from './src/components/YoutubeLink/YouTubeLinks';
+import { MusicStack } from './src/components/Music/MusicScreens';
+import { MusicProvider } from './src/music/MusicProvider';
+import { MiniPlayer } from './src/components/Music/MiniPlayer';
+import { FullPlayer } from './src/components/Music/FullPlayer';
 import FavoritesList from './src/components/Favorites/FavoritesList';
 import SplashScreen from './src/components/SplashScreen';
 import { syncService } from './src/services/syncService';
@@ -45,7 +48,7 @@ if ((TextInput as any).defaultProps.style == null) (TextInput as any).defaultPro
 else (TextInput as any).defaultProps.style = { ...(TextInput as any).defaultProps.style, fontFamily: _defaultNokiaFont };
 
 export type RootStackParamList = {
-  SongDetail: { song: { title: string; lyrics: string; englishTitle?: string; key?: string }; songNumber: number };
+  SongDetail: { song: { id?: string; number?: number; title: string; lyrics: string; englishTitle?: string; key?: string }; songNumber: number };
   SongList: undefined;
   HagerignaList: undefined;
   HagerignaDetail: {
@@ -62,6 +65,7 @@ const SongStack = () => (
     initialRouteName="SongList"
     screenOptions={{
       headerShown: false,
+      animation: Platform.OS === 'android' ? 'none' : 'default',
     }}
   >
     <Stack.Screen 
@@ -80,6 +84,7 @@ const HagerignaStack = () => (
     initialRouteName="HagerignaList"
     screenOptions={{
       headerShown: false,
+      animation: Platform.OS === 'android' ? 'none' : 'default',
     }}
   >
     <Stack.Screen 
@@ -98,6 +103,7 @@ const FavoritesStack = () => (
     initialRouteName="FavoritesList"
     screenOptions={{
       headerShown: false,
+      animation: Platform.OS === 'android' ? 'none' : 'default',
     }}
   >
     <Stack.Screen
@@ -118,27 +124,13 @@ const FavoritesStack = () => (
 const Tab = createBottomTabNavigator();
 let startupSyncPromise: Promise<void> | null = null;
 
-const hiddenTabRoutes = new Set(['SongDetail', 'HagerignaDetail']);
-
-const getNestedTabBarStyle = (route: any) => {
-  const focusedRoute = getFocusedRouteNameFromRoute(route);
-  return hiddenTabRoutes.has(focusedRoute || '') ? { display: 'none' as const } : undefined;
-};
-
 const syncSongsOnOpen = async () => {
   if (startupSyncPromise) {
     return startupSyncPromise;
   }
 
-  startupSyncPromise = syncService.checkForUpdates({ respectSyncInterval: false })
-    .then((songsUpdated) => {
-      if (songsUpdated) {
-        Toast.show({
-          type: 'success',
-          text1: 'Songs updated',
-        });
-      }
-    })
+  startupSyncPromise = syncService.checkForUpdates({ respectSyncInterval: true })
+    .then(() => undefined)
     .finally(() => {
       startupSyncPromise = null;
     });
@@ -146,40 +138,15 @@ const syncSongsOnOpen = async () => {
   return startupSyncPromise;
 };
 
-const MainTabs = () => {
-  const isDarkMode = useSelector((state: RootState) => state.theme.isDarkMode);
-
-  // Force re-render when theme changes
-  const themeKey = isDarkMode ? 'dark' : 'light';
-
-  return (
-      <Tab.Navigator 
-        key={themeKey}
-        tabBar={(props) => <GlassTabBar {...props} />}
-        screenOptions={{
-          headerShown: false,
-        }}
-      >
-        <Tab.Screen
-          name="Hymnals"
-          component={SongStack}
-          options={({ route }) => ({ tabBarStyle: getNestedTabBarStyle(route) })}
-        />
-        <Tab.Screen
-          name="Hagerigna"
-          component={HagerignaStack}
-          options={({ route }) => ({ tabBarStyle: getNestedTabBarStyle(route) })}
-        />
-      <Tab.Screen
-        name="Favorites"
-        component={FavoritesStack}
-        options={({ route }) => ({ tabBarStyle: getNestedTabBarStyle(route) })}
-      />
-        <Tab.Screen name="Music" component={MusicPlayer} />
-        <Tab.Screen name="Settings" component={Settings} />
-      </Tab.Navigator>
-  );
-};
+const MainTabs = () => (
+  <Tab.Navigator tabBar={(props) => <GlassTabBar {...props} />} screenOptions={{ headerShown: false }}>
+    <Tab.Screen name="Hymnals" component={SongStack} />
+    <Tab.Screen name="Hagerigna" component={HagerignaStack} />
+    <Tab.Screen name="Favorites" component={FavoritesStack} />
+    <Tab.Screen name="Music" component={MusicStack} />
+    <Tab.Screen name="Settings" component={Settings} />
+  </Tab.Navigator>
+);
 
 const AppContent = () => {
   const isDarkMode = useSelector((state: RootState) => state.theme.isDarkMode);
@@ -193,14 +160,6 @@ const AppContent = () => {
     dispatch(loadTheme());
     dispatch(loadFontSize());
     dispatch(loadKeepDisplayOn());
-
-    // Check for updates when app starts.
-    syncSongsOnOpen();
-
-    // Ensure daily reminder is scheduled
-    notificationService.ensureDailyReminder().catch(() => {
-      // Non-fatal; user can re-enable in settings.
-    });
 
     // Handle notification events while app is in foreground
     const unsubscribe = notifee.onForegroundEvent(async ({ type, detail }) => {
@@ -225,6 +184,15 @@ const AppContent = () => {
       unsubscribe();
     };
   }, [dispatch]);
+
+  useEffect(() => {
+    if (showSplash) return;
+    const work = InteractionManager.runAfterInteractions(() => {
+      syncSongsOnOpen();
+      notificationService.ensureDailyReminder().catch(() => undefined);
+    });
+    return () => work.cancel();
+  }, [showSplash]);
 
   useEffect(() => {
     let previousState = AppState.currentState;
@@ -266,9 +234,9 @@ const AppContent = () => {
     });
   }, [glass.base, isDarkMode]);
 
-  const handleSplashFinish = () => {
+  const handleSplashFinish = useCallback(() => {
     setShowSplash(false);
-  };
+  }, []);
 
   // Toggle this to `true` while debugging fonts in development only
   const SHOW_FONT_DEBUG = __DEV__ && false;
@@ -326,9 +294,11 @@ const AppContent = () => {
             },
           }}
         >
-          <MainTabs key={isDarkMode ? 'dark' : 'light'} />
+          <MainTabs />
         </NavigationContainer>
       )}
+      <MiniPlayer />
+      <FullPlayer />
       <Toast />
     </>
   );
@@ -339,7 +309,9 @@ const App = () => {
     <SafeAreaProvider>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <Provider store={store}>
-          <AppContent />
+          <MusicProvider>
+            <AppContent />
+          </MusicProvider>
         </Provider>
       </GestureHandlerRootView>
     </SafeAreaProvider>

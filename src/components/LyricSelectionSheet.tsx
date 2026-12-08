@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, Pressable, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { BlurView } from '@react-native-community/blur';
 import { PhotoIcon, XMarkIcon } from 'react-native-heroicons/outline';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,6 +23,7 @@ const LyricSelectionSheet = ({
 }: LyricSelectionSheetProps) => {
   const insets = useSafeAreaInsets();
   const glass = useGlassTheme();
+  const useNativeAndroidSurface = Platform.OS === 'android';
 
   return (
     <Modal
@@ -30,6 +31,7 @@ const LyricSelectionSheet = ({
       transparent
       animationType="slide"
       statusBarTranslucent
+      hardwareAccelerated
       onRequestClose={onClose}
     >
       <View style={tw`flex-1 justify-end`}>
@@ -43,17 +45,19 @@ const LyricSelectionSheet = ({
         <View
           style={[
             tw`max-h-[52%] rounded-t-3xl overflow-hidden`,
-            { backgroundColor: glass.strongGlass },
+            { backgroundColor: useNativeAndroidSurface ? glass.horizon : glass.strongGlass },
           ]}
         >
-          <BlurView
-            pointerEvents="none"
-            blurType={glass.isDarkMode ? 'dark' : 'light'}
-            blurAmount={22}
-            overlayColor={glass.strongGlass}
-            reducedTransparencyFallbackColor={glass.strongGlass}
-            style={tw`absolute inset-0`}
-          />
+          {useNativeAndroidSurface ? null : (
+            <BlurView
+              pointerEvents="none"
+              blurType={glass.isDarkMode ? 'dark' : 'light'}
+              blurAmount={22}
+              overlayColor={glass.strongGlass}
+              reducedTransparencyFallbackColor={glass.strongGlass}
+              style={tw`absolute inset-0`}
+            />
+          )}
           <View style={[tw`self-center w-12 h-1.5 rounded-full mt-3 mb-2`, { backgroundColor: glass.border }]} />
           <ScrollView
             showsVerticalScrollIndicator={false}

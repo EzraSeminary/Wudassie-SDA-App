@@ -1,4 +1,4 @@
-# Wudassie App
+# Mezmur SDA
 
 A comprehensive worship app featuring complete collections of Seventh Day Adventist Amharic Hymnals and Hagerigna songs.
 

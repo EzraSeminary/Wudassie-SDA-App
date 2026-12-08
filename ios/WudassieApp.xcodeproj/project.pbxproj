@@ -15,6 +15,8 @@
 		25ACBD52958F4BFEAF61214E /* NokiaPureHeadline_XBd..ttf in Resources */ = {isa = PBXBuildFile; fileRef = A824AAA9EF4E4C198EF00C04 /* NokiaPureHeadline_XBd..ttf */; };
 		6F6D42F433F1572AFDBB1B3A /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
+		761781102CA45674006654EE /* HymnImageExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7617810E2CA45674006654EE /* HymnImageExporter.swift */; };
+		761781112CA45674006654EE /* HymnImageExporter.m in Sources */ = {isa = PBXBuildFile; fileRef = 7617810F2CA45674006654EE /* HymnImageExporter.m */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 		9D6C772D901646939F47F40B /* Lato-Light.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9D6286B1414840C484D9698D /* Lato-Light.ttf */; };
 		AD3E3464D50B4132AE85B664 /* Lato-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C6BE43AC444E44F6B51A5C7A /* Lato-Regular.ttf */; };
@@ -37,6 +39,8 @@
 		5D4DC6F7FE0141808E77DE1F /* Lato-Thin.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "Lato-Thin.ttf"; path = "../assets/fonts/Lato-Thin.ttf"; sourceTree = "<group>"; };
 		5DCACB8F33CDC322A6C60F78 /* libPods-WudassieApp.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-WudassieApp.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = WudassieApp/AppDelegate.swift; sourceTree = "<group>"; };
+		7617810E2CA45674006654EE /* HymnImageExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HymnImageExporter.swift; path = WudassieApp/HymnImageExporter.swift; sourceTree = "<group>"; };
+		7617810F2CA45674006654EE /* HymnImageExporter.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = HymnImageExporter.m; path = WudassieApp/HymnImageExporter.m; sourceTree = "<group>"; };
 		7A5230DA04694A6A93087F4B /* NOKIAPUREHEADLINE_RG.TTF */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = NOKIAPUREHEADLINE_RG.TTF; path = ../assets/fonts/NOKIAPUREHEADLINE_RG.TTF; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = WudassieApp/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		9D6286B1414840C484D9698D /* Lato-Light.ttf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "Lato-Light.ttf"; path = "../assets/fonts/Lato-Light.ttf"; sourceTree = "<group>"; };
@@ -64,6 +68,8 @@
 			children = (
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
 				761780EC2CA45674006654EE /* AppDelegate.swift */,
+				7617810E2CA45674006654EE /* HymnImageExporter.swift */,
+				7617810F2CA45674006654EE /* HymnImageExporter.m */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
@@ -239,13 +245,9 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-WudassieApp/Pods-WudassieApp-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
-			inputPaths = (
-			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-WudassieApp/Pods-WudassieApp-frameworks-${CONFIGURATION}-output-files.xcfilelist",
-			);
-			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -282,13 +284,9 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-WudassieApp/Pods-WudassieApp-resources-${CONFIGURATION}-input-files.xcfilelist",
 			);
-			inputPaths = (
-			);
 			name = "[CP] Copy Pods Resources";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-WudassieApp/Pods-WudassieApp-resources-${CONFIGURATION}-output-files.xcfilelist",
-			);
-			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -303,6 +301,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
+				761781102CA45674006654EE /* HymnImageExporter.swift in Sources */,
+				761781112CA45674006654EE /* HymnImageExporter.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -318,18 +318,18 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = U2QLLCHRNZ;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = WudassieApp/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Wudassie App";
+				INFOPLIST_KEY_CFBundleDisplayName = "Mezmur SDA";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
 				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.5;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -357,17 +357,17 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = U2QLLCHRNZ;
 				INFOPLIST_FILE = WudassieApp/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Wudassie App";
+				INFOPLIST_KEY_CFBundleDisplayName = "Mezmur SDA";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
 				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.5;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -454,7 +454,10 @@
 					"-DFOLLY_CFG_NO_COROUTINES=1",
 					"-DFOLLY_HAVE_CLOCK_GETTIME=1",
 				);
-				OTHER_LDFLAGS = "$(inherited)  ";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					" ",
+				);
 				REACT_NATIVE_PATH = "${PODS_ROOT}/../../node_modules/react-native";
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG";
@@ -523,7 +526,10 @@
 					"-DFOLLY_CFG_NO_COROUTINES=1",
 					"-DFOLLY_HAVE_CLOCK_GETTIME=1",
 				);
-				OTHER_LDFLAGS = "$(inherited)  ";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					" ",
+				);
 				REACT_NATIVE_PATH = "${PODS_ROOT}/../../node_modules/react-native";
 				SDKROOT = iphoneos;
 				USE_HERMES = true;

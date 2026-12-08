@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableWithoutFeedback, TouchableOpacity, Share, Animated } from 'react-native';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { View, Text, TouchableWithoutFeedback, TouchableOpacity, Share, Animated, Platform } from 'react-native';
 import { RouteProp, useRoute, useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSelector, useDispatch } from 'react-redux';
@@ -16,7 +16,7 @@ import FullScreenVerse from './FullScreenVerse';
 import MoreMenu from './MoreMenu';
 import SheetMusicViewer from './SheetMusicViewer';
 import AudioPlayer from './AudioPlayer';
-import SelectableLyrics, { LyricSelection } from './SelectableLyrics';
+import SelectableLyrics, { getLyricSections, LyricSelection } from './SelectableLyrics';
 import LyricSelectionSheet from './LyricSelectionSheet';
 import HymnImageCreator from './HymnImageCreator';
 import SuggestEditSheet from './SuggestEditSheet';
@@ -24,7 +24,7 @@ import { hymnalService, SDAHymn } from '../services/hymnalService';
 import tw from '../../tailwind';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
-import { useFloatingButtonLayout, getDefaultFontStyle } from '../utils/platformUtils';
+import { circularButtonShadow, useFloatingButtonLayout, getDefaultFontStyle, getStatusBarHeight } from '../utils/platformUtils';
 import { buildSongShareMessage } from '../utils/shareUtils';
 import { GlassBackground, GlassGradientBorder, glassSurface, glassTextShadow, useGlassTheme } from './glass/GlassBackground';
 
@@ -40,6 +40,9 @@ const mapSdaSongForDetail = (item: SDAHymn, fallbackNumber: number) => ({
   key: item.key || '',
 });
 
+const findSdaSongByNumber = (items: SDAHymn[], number: number) =>
+  items.find((item) => item.number === number) || items[number - 1];
+
 const SongDetail = () => {
   const { floatingButtonBottom, listBottomPadding } = useFloatingButtonLayout();
   const insets = useSafeAreaInsets();
@@ -48,6 +51,9 @@ const SongDetail = () => {
   const { song, songNumber } = route.params;
   const fontSize = useSelector((state: RootState) => state.fontSize.fontSize);
   const glass = useGlassTheme();
+  const topInset = Platform.OS === 'android'
+    ? Math.max(insets.top, getStatusBarHeight())
+    : insets.top;
   const { favoriteIds = [], isLoaded: favoritesLoaded = false } = useSelector((state: RootState) => state.favorites) || {};
   const dispatch: AppDispatch = useDispatch();
 
@@ -63,9 +69,11 @@ const SongDetail = () => {
   const [selectedLyrics, setSelectedLyrics] = useState<LyricSelection | null>(null);
   const [isLyricSelectionVisible, setIsLyricSelectionVisible] = useState(false);
   const [isImageCreatorVisible, setIsImageCreatorVisible] = useState(false);
+  const [imageCreatorEntryMode, setImageCreatorEntryMode] = useState<'section' | 'all'>('section');
   const [fullSongData, setFullSongData] = useState<SDAHymn | null>(null);
   const [allSongs, setAllSongs] = useState<SDAHymn[]>([]);
   const displayedKeySignature = fullSongData?.key || song.key || '';
+  const lyricSections = useMemo(() => getLyricSections(song.lyrics), [song.lyrics]);
 
   // Animated interpolations for collapsing header
   const subtitleOpacity = scrollY.interpolate({
@@ -100,12 +108,12 @@ const SongDetail = () => {
   });
   const animTitleFontSize = scrollY.interpolate({
     inputRange: [0, SCROLL_THRESHOLD],
-    outputRange: [fontSize + 6, fontSize + 1],
+    outputRange: [Math.min(fontSize + 6, 32), Math.min(fontSize + 1, 27)],
     extrapolate: 'clamp',
   });
   const animTitleLineHeight = scrollY.interpolate({
     inputRange: [0, SCROLL_THRESHOLD],
-    outputRange: [Math.round((fontSize + 6) * 1.2), Math.round((fontSize + 1) * 1.18)],
+    outputRange: [Math.round((Math.min(fontSize + 6, 32)) * 1.2), Math.round((Math.min(fontSize + 1, 27)) * 1.18)],
     extrapolate: 'clamp',
   });
 
@@ -123,7 +131,7 @@ const SongDetail = () => {
     const fetchFullSongData = async () => {
       try {
         const cachedSongs = allSongs.length > 0 ? allSongs : await hymnalService.getImmediateSDAHymns();
-        const foundSong = cachedSongs.find(
+        const foundSong = findSdaSongByNumber(cachedSongs, songNumber) ?? cachedSongs.find(
           (item) => item.newHymnalTitle === song.title || item.title === song.title || item.oldHymnalTitle === song.title
         ) ?? null;
         setFullSongData(foundSong);
@@ -132,7 +140,7 @@ const SongDetail = () => {
       }
     };
     fetchFullSongData();
-  }, [allSongs, song.title]);
+  }, [allSongs, song.title, songNumber]);
 
   useEffect(() => {
     const loadSongs = async () => {
@@ -155,7 +163,7 @@ const SongDetail = () => {
           }
 
           setAllSongs(latestSongs);
-          const latestSong = latestSongs[songNumber - 1]
+          const latestSong = findSdaSongByNumber(latestSongs, songNumber)
             || latestSongs.find((item) =>
               item.newHymnalTitle === song.title ||
               item.title === song.title ||
@@ -164,10 +172,6 @@ const SongDetail = () => {
 
           if (latestSong) {
             setFullSongData(latestSong);
-            navigation.setParams({
-              song: mapSdaSongForDetail(latestSong, songNumber),
-              songNumber,
-            });
           }
         } catch (error) {
           if (__DEV__) {
@@ -181,7 +185,7 @@ const SongDetail = () => {
       return () => {
         isActive = false;
       };
-    }, [navigation, song.title, songNumber]),
+    }, [song.title, songNumber]),
   );
 
   const handleOpenPopup = () => setIsFontSizePopupVisible(true);
@@ -197,11 +201,24 @@ const SongDetail = () => {
   const handleCloseSuggestEdit = () => setIsSuggestEditVisible(false);
   const handleSelectLyrics = (selection: LyricSelection) => {
     setSelectedLyrics(selection);
+    setImageCreatorEntryMode('section');
+    if (Platform.OS === 'android') {
+      setIsLyricSelectionVisible(false);
+      setIsImageCreatorVisible(true);
+      return;
+    }
     setIsLyricSelectionVisible(true);
   };
   const handleCloseLyricSelection = () => setIsLyricSelectionVisible(false);
   const handleOpenImageCreator = () => {
     setIsLyricSelectionVisible(false);
+    setImageCreatorEntryMode('section');
+    setIsImageCreatorVisible(true);
+  };
+  const handleExportImages = () => {
+    setSelectedLyrics(lyricSections[0] || null);
+    setIsLyricSelectionVisible(false);
+    setImageCreatorEntryMode('all');
     setIsImageCreatorVisible(true);
   };
   const handleCloseImageCreator = () => setIsImageCreatorVisible(false);
@@ -232,7 +249,7 @@ const SongDetail = () => {
 
   const handleGoToSong = (songNum: number) => {
     setIsNumpadVisible(false);
-    const nextSong = allSongs[songNum - 1];
+    const nextSong = findSdaSongByNumber(allSongs, songNum);
     if (!nextSong) {
       return;
     }
@@ -258,7 +275,8 @@ const SongDetail = () => {
 
   const panGesture = Gesture.Pan()
     .enabled(!isFullScreen)
-    .minDistance(50)
+    .activeOffsetX([-40, 40])
+    .failOffsetY([-24, 24])
     .onEnd((event) => {
       const { translationX, velocityX } = event;
       if (Math.abs(translationX) > 100 && Math.abs(velocityX) > 500) {
@@ -268,8 +286,7 @@ const SongDetail = () => {
           runOnJS(handleSwipeNavigation)('next');
         }
       }
-    })
-    .simultaneousWithExternalGesture();
+    });
 
   const accentColor = glass.accent;
   const mutedIconColor = glass.mutedText;
@@ -305,10 +322,11 @@ const SongDetail = () => {
 
   return (
     <GestureDetector gesture={panGesture}>
+      <View collapsable={false} style={{ flex: 1 }}>
       <GlassBackground>
-        <SafeAreaView style={tw`flex-1`} edges={['top']}>
+        <SafeAreaView style={tw`flex-1`} edges={['left', 'right']}>
           {/* Top bar */}
-          <View style={[dynamicStyles.header, { marginTop: Math.max(insets.top + 8, 20) }]}>
+          <View style={[dynamicStyles.header, { marginTop: Math.max(topInset + 8, 12) }]}>
             <View style={tw`flex-row items-center flex-1 min-w-0`}>
               <TouchableWithoutFeedback onPress={handleBackPress}>
                 <View style={tw`p-2`}>
@@ -351,16 +369,14 @@ const SongDetail = () => {
                   <ArrowsPointingOutIcon size={20} color={mutedIconColor} />
                 </View>
               </TouchableWithoutFeedback>
-              <TouchableOpacity onPress={handleOpenPopup} style={tw`p-2`}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Reading settings" onPress={handleOpenPopup} style={tw`p-2`}>
                 <Text style={[tw`font-nokia-bold text-base`, { color: mutedIconColor }]}>Aa</Text>
               </TouchableOpacity>
-              {(hasSheetMusic || hasAudio) ? (
-                <TouchableWithoutFeedback onPress={handleOpenMoreMenu}>
-                  <View style={tw`p-2`}>
-                    <EllipsisVerticalIcon size={22} color={mutedIconColor} />
-                  </View>
-                </TouchableWithoutFeedback>
-              ) : null}
+              <TouchableWithoutFeedback onPress={handleOpenMoreMenu}>
+                <View style={tw`p-2`}>
+                  <EllipsisVerticalIcon size={22} color={mutedIconColor} />
+                </View>
+              </TouchableWithoutFeedback>
             </View>
           </View>
 
@@ -436,6 +452,8 @@ const SongDetail = () => {
             style={tw`flex-1`}
             showsVerticalScrollIndicator={false}
             scrollEnabled={true}
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
             bounces={true}
             contentContainerStyle={{
               padding: 16,
@@ -475,14 +493,8 @@ const SongDetail = () => {
           style={[
             tw`absolute right-5 w-16 h-16 rounded-full items-center justify-center`,
             { bottom: floatingButtonBottom },
-            {
-              backgroundColor: glass.accent,
-              shadowColor: glass.accent,
-              shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.3,
-              shadowRadius: 8,
-              elevation: 8,
-            },
+            { backgroundColor: glass.accent },
+            circularButtonShadow(glass.accent),
           ]}
           activeOpacity={0.8}
         >
@@ -509,6 +521,7 @@ const SongDetail = () => {
           onFontSize={handleOpenPopup}
           onSheetMusic={handleOpenSheetMusic}
           onAudio={handleOpenAudio}
+          onExportImages={handleExportImages}
           hasSheetMusic={hasSheetMusic}
           hasAudio={hasAudio}
         />
@@ -552,6 +565,8 @@ const SongDetail = () => {
         <HymnImageCreator
           visible={isImageCreatorVisible}
           selection={selectedLyrics}
+          sections={lyricSections}
+          entryMode={imageCreatorEntryMode}
           songTitle={song.title}
           songNumber={songNumber}
           englishTitle={song.englishTitle}
@@ -559,6 +574,7 @@ const SongDetail = () => {
           onClose={handleCloseImageCreator}
         />
       </GlassBackground>
+      </View>
     </GestureDetector>
   );
 };

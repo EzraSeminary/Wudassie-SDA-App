@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, LayoutChangeEvent, PanResponder, View, Text, FlatList, ActivityIndicator, TouchableOpacity, Platform } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { PanResponder, View, Text, FlatList, ActivityIndicator, TouchableOpacity, Platform, Image } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useSelector, useDispatch } from 'react-redux';
@@ -14,6 +14,10 @@ import { RootState, AppDispatch } from '../../store';
 import { loadFavorites, toggleFavorite } from '../../store/favoritesSlice';
 import { RootStackParamList } from '../../../App';
 import { GlassBackground, GlassGradientBorder, glassSurface, useGlassTheme } from '../glass/GlassBackground';
+import { GlassSegmentedControl } from '../glass/GlassSegmentedControl';
+import { useMusic } from '../../music/MusicProvider';
+import { musicApi } from '../../music/musicApi';
+import type { MusicTrack } from '../../music/types';
 
 type FavoritesListNavigationProp = NativeStackNavigationProp<RootStackParamList, 'FavoritesList'>;
 
@@ -35,11 +39,11 @@ type FavoriteSong = HymnalSong | HagerignaFavoriteSong;
 const FavoritesList = () => {
   const [allHagerignaHymns, setAllHagerignaHymns] = useState<HagerignaHymn[]>([]);
   const [allHymnalSongs, setAllHymnalSongs] = useState<HymnalSong[]>([]);
-  const [selectedType, setSelectedType] = useState<'hymnal' | 'hagerigna'>('hagerigna');
+  const [selectedType, setSelectedType] = useState<'hymnal' | 'hagerigna' | 'music'>('hagerigna');
+  const [musicTracks, setMusicTracks] = useState<MusicTrack[]>([]);
+  const [musicLoading, setMusicLoading] = useState(false);
   const [hymnsLoading, setHymnsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [segmentWidth, setSegmentWidth] = useState(0);
-  const slideAnim = useRef(new Animated.Value(1)).current;
 
   const navigation = useNavigation<FavoritesListNavigationProp>();
   const insets = useSafeAreaInsets();
@@ -49,6 +53,15 @@ const FavoritesList = () => {
 
   const { favoriteIds = [], isLoaded: favoritesLoaded = false } = useSelector((state: RootState) => state.favorites) || {};
   const glass = useGlassTheme();
+  const music = useMusic();
+
+  useEffect(() => {
+    if (selectedType !== 'music') return undefined;
+    let active = true;
+    setMusicLoading(true);
+    musicApi.getTracks().then((tracks) => { if (active) setMusicTracks(tracks); }).finally(() => { if (active) setMusicLoading(false); });
+    return () => { active = false; };
+  }, [selectedType]);
 
   useEffect(() => {
     if (!favoritesLoaded) {
@@ -133,40 +146,23 @@ const FavoritesList = () => {
     return allHymnalSongs.filter(song => favoriteIds.includes(song.id));
   }, [allHymnalSongs, favoriteIds]);
 
-  const currentFavorites = selectedType === 'hagerigna' ? favoriteHagerignaHymns : favoriteHymnalSongs;
-  const activeSegmentIndex = selectedType === 'hymnal' ? 0 : 1;
-
-  useEffect(() => {
-    if (segmentWidth <= 0) return;
-    Animated.spring(slideAnim, {
-      toValue: activeSegmentIndex,
-      useNativeDriver: true,
-      friction: 8,
-      tension: 120,
-    }).start();
-  }, [activeSegmentIndex, segmentWidth, slideAnim]);
-
-  const segmentPadding = 6;
-  const onSegmentLayout = (e: LayoutChangeEvent) => {
-    const { width } = e.nativeEvent.layout;
-    const nextWidth = (width - segmentPadding * 2) / 2;
-    if (nextWidth > 0) {
-      setSegmentWidth(nextWidth);
-    }
-  };
+  const favoriteMusicTracks = useMemo(() => musicTracks.filter((track) => music.favoriteIds.includes(track.id)), [musicTracks, music.favoriteIds]);
+  const currentFavorites = selectedType === 'music' ? favoriteMusicTracks : selectedType === 'hagerigna' ? favoriteHagerignaHymns : favoriteHymnalSongs;
 
   const swipeResponder = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, gesture) => (
       Math.abs(gesture.dx) > 40 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.4
     ),
     onPanResponderRelease: (_, gesture) => {
+      const options = ['hymnal', 'hagerigna', 'music'] as const;
+      const index = options.indexOf(selectedType);
       if (gesture.dx < -55) {
-        setSelectedType('hagerigna');
+        setSelectedType(options[Math.min(index + 1, options.length - 1)]);
       } else if (gesture.dx > 55) {
-        setSelectedType('hymnal');
+        setSelectedType(options[Math.max(index - 1, 0)]);
       }
     },
-  }), []);
+  }), [selectedType]);
 
   const handlePressSong = (song: FavoriteSong) => {
     if (song.type === 'hagerigna') {
@@ -197,74 +193,11 @@ const FavoritesList = () => {
     artistName: [tw`text-sm font-nokia-bold`, { color: glass.mutedText }],
     emptyText: [tw`text-center font-nokia-bold`, { color: glass.text }],
     header: [tw`flex-row items-center px-5 pb-4`, { borderColor: glass.border }],
-    segmentTrack: [tw`flex-row rounded-full overflow-hidden`, glassSurface(glass, true)],
-    segmentButton: [tw`flex-1 py-3 items-center justify-center`, { zIndex: 1 }],
-    segmentText: [tw`text-center font-nokia-bold`, { color: glass.text }],
-    toggleButtonTextActive: tw`text-center font-nokia-bold text-white`,
   };
-
-  if (hymnsLoading && !favoritesLoaded) {
-    return (
-      <GlassBackground>
-        <SafeAreaView style={tw`flex-1`} edges={['left', 'right']}>
-          <View style={tw`flex-1 justify-center items-center`}>
-            <ActivityIndicator size="large" color="#EA9215" />
-          </View>
-        </SafeAreaView>
-      </GlassBackground>
-    );
-  }
-
-  if (error) {
-    return (
-      <GlassBackground>
-        <SafeAreaView style={tw`flex-1`} edges={['left', 'right']}>
-          <View style={tw`flex-1 justify-center items-center`}>
-            <Text style={dynamicStyles.emptyText}>{error}</Text>
-          </View>
-        </SafeAreaView>
-      </GlassBackground>
-    );
-  }
 
   const renderToggleButtons = () => (
     <View style={tw`px-4 pb-2`}>
-      <View style={[dynamicStyles.segmentTrack, { padding: segmentPadding }]} onLayout={onSegmentLayout}>
-        <Animated.View
-          style={[
-            tw`absolute rounded-full`,
-            {
-              left: segmentPadding,
-              top: segmentPadding,
-              bottom: segmentPadding,
-              width: segmentWidth,
-              backgroundColor: glass.accent,
-              transform: [{
-                translateX: slideAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0, segmentWidth],
-                }),
-              }],
-            },
-          ]}
-        />
-      <TouchableOpacity
-        style={dynamicStyles.segmentButton}
-        onPress={() => setSelectedType('hymnal')}
-      >
-        <Text style={selectedType === 'hymnal' ? dynamicStyles.toggleButtonTextActive : dynamicStyles.segmentText}>
-          Hymnal
-        </Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={dynamicStyles.segmentButton}
-        onPress={() => setSelectedType('hagerigna')}
-      >
-        <Text style={selectedType === 'hagerigna' ? dynamicStyles.toggleButtonTextActive : dynamicStyles.segmentText}>
-          Hagerigna
-        </Text>
-      </TouchableOpacity>
-      </View>
+      <GlassSegmentedControl options={['Hymnal', 'Hagerigna', 'Music'] as const} value={selectedType === 'hymnal' ? 'Hymnal' : selectedType === 'hagerigna' ? 'Hagerigna' : 'Music'} onChange={(value) => setSelectedType(value.toLowerCase() as typeof selectedType)} />
     </View>
   );
 
@@ -280,41 +213,51 @@ const FavoritesList = () => {
           </View>
           {renderToggleButtons()}
           <View style={tw`flex-1 justify-center items-center`} {...swipeResponder.panHandlers}>
-            <Text style={[dynamicStyles.emptyText, tw`text-xl`]}>
-              No favorite {selectedType === 'hymnal' ? 'hymnal' : 'Hagerigna'} songs yet.
-            </Text>
-            <Text style={[tw`text-center font-nokia-bold mt-2`, { color: glass.mutedText }]}>
+            {(selectedType === 'music' ? musicLoading : hymnsLoading && !favoritesLoaded) ? <ActivityIndicator color={glass.accent} /> : <Text style={[dynamicStyles.emptyText, tw`text-xl`]}>
+              {error && selectedType !== 'music' ? error : `No favorite ${selectedType === 'hymnal' ? 'hymnal' : selectedType === 'hagerigna' ? 'Hagerigna' : 'music'} songs yet.`}
+            </Text>}
+            {!error || selectedType === 'music' ? <Text style={[tw`text-center font-nokia-bold mt-2`, { color: glass.mutedText }]}>
               Tap the heart on a song to add it here.
-            </Text>
+            </Text> : null}
           </View>
         </SafeAreaView>
       </GlassBackground>
     );
   }
   
-  const renderItem = ({ item }: { item: FavoriteSong }) => {
-    const isHagerigna = item.type === 'hagerigna';
+  const renderItem = ({ item, index }: { item: FavoriteSong | MusicTrack; index: number }) => {
+    if (selectedType === 'music') {
+      const track = item as MusicTrack;
+      return <TouchableOpacity onPress={() => music.playTracks(favoriteMusicTracks, index).then(music.openPlayer).catch(() => undefined)} style={dynamicStyles.songItem}>
+        <GlassGradientBorder radius={16} />
+        {track.artwork ? <Image source={{ uri: track.artwork }} style={tw`w-12 h-12 rounded-xl mr-3`} /> : <View style={{ width: 48, marginRight: 12, alignItems: 'center' }}><MusicalNoteIcon size={34} color={glass.accent} /></View>}
+        <View style={tw`flex-1`}><Text style={dynamicStyles.songTitle} numberOfLines={1}>{track.title}</Text><Text style={dynamicStyles.artistName} numberOfLines={1}>{track.artist}</Text></View>
+        <TouchableOpacity accessibilityLabel={`Remove ${track.title} from favorites`} onPress={(e) => { e.stopPropagation(); music.toggleFavorite(track.id).catch(() => undefined); }} style={tw`p-2 -mr-2`}><SolidHeartIcon size={24} color={glass.accent} /></TouchableOpacity>
+      </TouchableOpacity>;
+    }
+    const favorite = item as FavoriteSong;
+    const isHagerigna = favorite.type === 'hagerigna';
     const songIndex = isHagerigna 
-      ? allHagerignaHymns.findIndex(s => s.id === item.id)
-      : allHymnalSongs.findIndex(s => s.id === item.id);
+      ? allHagerignaHymns.findIndex(s => s.id === favorite.id)
+      : allHymnalSongs.findIndex(s => s.id === favorite.id);
     
     return (
-      <TouchableOpacity onPress={() => handlePressSong(item)} style={dynamicStyles.songItem}>
+      <TouchableOpacity onPress={() => handlePressSong(favorite)} style={dynamicStyles.songItem}>
         <GlassGradientBorder radius={16} />
         <Text style={[tw`text-2xl font-nokia-bold mr-4 min-w-[35px]`, { color: glass.accent }]}>
           {songIndex + 1}
         </Text>
         <View style={tw`ml-3 flex-1`}>
           <Text style={dynamicStyles.songTitle} numberOfLines={2}>
-            {item.title}
+            {favorite.title}
           </Text>
-          {isHagerigna && (item as HagerignaFavoriteSong).artist && (
+          {isHagerigna && (favorite as HagerignaFavoriteSong).artist && (
             <Text style={[dynamicStyles.artistName, tw`mt-1`]} numberOfLines={1}>
-              {(item as HagerignaFavoriteSong).artist}
+              {(favorite as HagerignaFavoriteSong).artist}
             </Text>
           )}
         </View>
-        <TouchableOpacity onPress={(e) => { e.stopPropagation(); handleToggleFavorite(item.id, item.title); }} style={tw`p-2 -mr-2`}>
+        <TouchableOpacity onPress={(e) => { e.stopPropagation(); handleToggleFavorite(favorite.id, favorite.title); }} style={tw`p-2 -mr-2`}>
           <SolidHeartIcon size={24} color={tw.color('red-500')} />
         </TouchableOpacity>
       </TouchableOpacity>

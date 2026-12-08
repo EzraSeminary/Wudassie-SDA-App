@@ -1,5 +1,5 @@
 {
-  "name": "WudassieApp",
+  "name": "mezmur-sda",
   "version": "0.0.1",
   "private": true,
   "scripts": {
@@ -27,6 +27,8 @@
     "nativewind": "^4.1.23",
     "react": "19.0.0",
     "react-native": "^0.78.0",
+    "react-native-draggable-flatlist": "^4.0.3",
+    "react-native-fs": "^2.20.0",
     "react-native-gesture-handler": "^2.24.0",
     "react-native-heroicons": "^4.0.0",
     "react-native-keep-awake": "^4.0.0",
@@ -37,6 +39,7 @@
     "react-native-svg": "^15.12.0",
     "react-native-system-navigation-bar": "^2.6.4",
     "react-native-toast-message": "^2.3.3",
+    "react-native-track-player": "^4.1.2",
     "react-native-vector-icons": "^10.2.0",
     "react-native-webview": "^13.16.0",
     "react-native-youtube-iframe": "^2.4.1",

@@ -1,16 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Dimensions,
+  Alert,
   Modal,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
-import { ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from 'react-native-heroicons/outline';
+import { ArrowDownTrayIcon, ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from 'react-native-heroicons/outline';
 import { useSelector } from 'react-redux';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -19,6 +20,8 @@ import Animated, {
 import { RootState } from '../store';
 import tw from '../../tailwind';
 import { getDefaultFontStyle } from '../utils/platformUtils';
+import { prepareImageExport, showImageExportSuccess } from '../utils/hymnImageExporter';
+import { saveSheetMusicPages } from '../utils/sheetMusicDownloads';
 
 interface SheetMusicViewerProps {
   visible: boolean;
@@ -27,21 +30,25 @@ interface SheetMusicViewerProps {
   title?: string;
 }
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const MIN_SCALE = 1;
-const MAX_SCALE = 4;
+const MAX_SCALE = 8;
 
 interface ZoomableSheetImageProps {
   imageUri: string;
+  imageWidth: number;
+  imageHeight: number;
   onLoadStart: () => void;
   onLoadEnd: () => void;
 }
 
 const ZoomableSheetImage: React.FC<ZoomableSheetImageProps> = ({
   imageUri,
+  imageWidth,
+  imageHeight,
   onLoadStart,
   onLoadEnd,
 }) => {
+  const [viewport, setViewport] = useState({ width: imageWidth, height: imageHeight });
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
   const translateX = useSharedValue(0);
@@ -69,17 +76,27 @@ const ZoomableSheetImage: React.FC<ZoomableSheetImageProps> = ({
   }, [imageUri, savedScale, scale, startX, startY, translateX, translateY]);
 
   const pinchGesture = Gesture.Pinch()
+    .onStart(() => {
+      savedScale.value = scale.value;
+    })
     .onUpdate((event) => {
       const nextScale = Math.min(
         MAX_SCALE,
         Math.max(MIN_SCALE, savedScale.value * event.scale),
       );
-
+      const ratio = nextScale / scale.value;
+      const focalX = event.focalX - viewport.width / 2;
+      const focalY = event.focalY - viewport.height / 2;
+      const maxX = (viewport.width * (nextScale - 1)) / 2;
+      const maxY = (viewport.height * (nextScale - 1)) / 2;
+      translateX.value = Math.min(maxX, Math.max(-maxX, translateX.value * ratio + focalX * (1 - ratio)));
+      translateY.value = Math.min(maxY, Math.max(-maxY, translateY.value * ratio + focalY * (1 - ratio)));
       scale.value = nextScale;
 
       if (nextScale <= MIN_SCALE) {
         translateX.value = 0;
         translateY.value = 0;
+        return;
       }
     })
     .onEnd(() => {
@@ -87,10 +104,18 @@ const ZoomableSheetImage: React.FC<ZoomableSheetImageProps> = ({
 
       if (scale.value <= 1.02) {
         resetZoom();
+        return;
       }
+
+      const maxX = (viewport.width * (scale.value - 1)) / 2;
+      const maxY = (viewport.height * (scale.value - 1)) / 2;
+      translateX.value = withTiming(Math.min(maxX, Math.max(-maxX, translateX.value)), { duration: 120 });
+      translateY.value = withTiming(Math.min(maxY, Math.max(-maxY, translateY.value)), { duration: 120 });
     });
 
   const panGesture = Gesture.Pan()
+    .minDistance(5)
+    .maxPointers(1)
     .onBegin(() => {
       startX.value = translateX.value;
       startY.value = translateY.value;
@@ -100,8 +125,10 @@ const ZoomableSheetImage: React.FC<ZoomableSheetImageProps> = ({
         return;
       }
 
-      translateX.value = startX.value + event.translationX;
-      translateY.value = startY.value + event.translationY;
+      const maxX = (viewport.width * (scale.value - 1)) / 2;
+      const maxY = (viewport.height * (scale.value - 1)) / 2;
+      translateX.value = Math.min(maxX, Math.max(-maxX, startX.value + event.translationX));
+      translateY.value = Math.min(maxY, Math.max(-maxY, startY.value + event.translationY));
     });
 
   const doubleTapGesture = Gesture.Tap()
@@ -117,10 +144,7 @@ const ZoomableSheetImage: React.FC<ZoomableSheetImageProps> = ({
       savedScale.value = 2;
     });
 
-  const composedGesture = useMemo(
-    () => Gesture.Exclusive(doubleTapGesture, Gesture.Simultaneous(panGesture, pinchGesture)),
-    [doubleTapGesture, panGesture, pinchGesture],
-  );
+  const composedGesture = Gesture.Simultaneous(pinchGesture, panGesture, doubleTapGesture);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [
@@ -132,7 +156,10 @@ const ZoomableSheetImage: React.FC<ZoomableSheetImageProps> = ({
 
   return (
     <GestureDetector gesture={composedGesture}>
-      <View style={tw`flex-1 items-center justify-center overflow-hidden`}>
+      <View collapsable={false} onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setViewport((current) => current.width === width && current.height === height ? current : { width, height });
+      }} style={tw`flex-1 items-center justify-center overflow-hidden`}>
         <Animated.Image
           source={{ uri: imageUri }}
           resizeMode="contain"
@@ -141,8 +168,8 @@ const ZoomableSheetImage: React.FC<ZoomableSheetImageProps> = ({
           onError={onLoadEnd}
           style={[
             {
-              width: SCREEN_WIDTH - 24,
-              height: SCREEN_HEIGHT * 0.68,
+              width: viewport.width,
+              height: viewport.height,
             },
             animatedStyle,
           ]}
@@ -160,8 +187,11 @@ const SheetMusicViewer: React.FC<SheetMusicViewerProps> = ({
 }) => {
   const isDarkMode = useSelector((state: RootState) => state.theme.isDarkMode);
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [savedCount, setSavedCount] = useState(0);
 
   useEffect(() => {
     if (!visible) {
@@ -190,11 +220,29 @@ const SheetMusicViewer: React.FC<SheetMusicViewerProps> = ({
     setLoading(true);
   };
 
+  const saveAllPages = async () => {
+    if (saving) return;
+    setSaving(true);
+    setSavedCount(0);
+    try {
+      if (!await prepareImageExport(images.length)) return;
+      await saveSheetMusicPages(images, title, setSavedCount);
+      showImageExportSuccess(images.length);
+    } catch (error: any) {
+      Alert.alert('Could not save sheet music', error?.message ?? 'Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (!visible || images.length === 0) {
     return null;
   }
 
   const currentImage = images[currentIndex];
+  const imageWidth = Math.max(260, width - 24);
+  const imageHeight = Math.max(320, height * 0.68);
+  const buttonHitSlop = { top: 14, bottom: 14, left: 14, right: 14 };
 
   return (
     <Modal
@@ -203,7 +251,7 @@ const SheetMusicViewer: React.FC<SheetMusicViewerProps> = ({
       transparent
       onRequestClose={onClose}
     >
-      <View style={tw`flex-1 bg-black/95`}>
+      <GestureHandlerRootView style={tw`flex-1 bg-black/95`}>
         <SafeAreaView style={tw`flex-1`}>
           <View
             style={[
@@ -229,10 +277,13 @@ const SheetMusicViewer: React.FC<SheetMusicViewerProps> = ({
                   getDefaultFontStyle('regular'),
                 ]}
               >
-                {currentIndex + 1} of {images.length} • Pinch or double tap to zoom
+                {saving ? `Saving ${savedCount} of ${images.length} pages…` : `${currentIndex + 1} of ${images.length} • Pinch to zoom, drag to move`}
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={tw`p-2`}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Save sheet music to device" onPress={saveAllPages} disabled={saving} hitSlop={buttonHitSlop} style={tw`p-3`}>
+              {saving ? <ActivityIndicator size="small" color="#FFFFFF" /> : <ArrowDownTrayIcon size={27} color="#FFFFFF" />}
+            </TouchableOpacity>
+            <TouchableOpacity onPress={onClose} hitSlop={buttonHitSlop} style={tw`p-3 -mr-2`}>
               <XMarkIcon size={28} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
@@ -253,6 +304,8 @@ const SheetMusicViewer: React.FC<SheetMusicViewerProps> = ({
 
               <ZoomableSheetImage
                 imageUri={currentImage}
+                imageWidth={imageWidth}
+                imageHeight={imageHeight}
                 onLoadStart={() => setLoading(true)}
                 onLoadEnd={() => setLoading(false)}
               />
@@ -264,8 +317,9 @@ const SheetMusicViewer: React.FC<SheetMusicViewerProps> = ({
               <TouchableOpacity
                 onPress={handlePrevious}
                 disabled={currentIndex === 0}
+                hitSlop={buttonHitSlop}
                 style={[
-                  tw`p-3 rounded-full ${isDarkMode ? 'bg-dark-primary-8' : 'bg-gray-800'}`,
+                  tw`p-4 rounded-full ${isDarkMode ? 'bg-dark-primary-8' : 'bg-gray-800'}`,
                   currentIndex === 0 && tw`opacity-50`,
                 ]}
               >
@@ -292,8 +346,9 @@ const SheetMusicViewer: React.FC<SheetMusicViewerProps> = ({
               <TouchableOpacity
                 onPress={handleNext}
                 disabled={currentIndex === images.length - 1}
+                hitSlop={buttonHitSlop}
                 style={[
-                  tw`p-3 rounded-full ${isDarkMode ? 'bg-dark-primary-8' : 'bg-gray-800'}`,
+                  tw`p-4 rounded-full ${isDarkMode ? 'bg-dark-primary-8' : 'bg-gray-800'}`,
                   currentIndex === images.length - 1 && tw`opacity-50`,
                 ]}
               >
@@ -305,7 +360,7 @@ const SheetMusicViewer: React.FC<SheetMusicViewerProps> = ({
             </View>
           </View>
         </SafeAreaView>
-      </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 };

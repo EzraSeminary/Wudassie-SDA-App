@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Text, StyleProp, TextStyle, View } from 'react-native';
+import { Platform, Pressable, StyleProp, Text, TextStyle, View } from 'react-native';
 
 export type LyricSelection = {
   id: string;
@@ -20,7 +20,7 @@ const normalizeSongText = (text: string) =>
     .replace(/\\n/g, '\n')
     .replace(/[ \t]{2,}/g, ' ');
 
-const getLyricSections = (text: string): LyricSelection[] => {
+export const getLyricSections = (text: string): LyricSelection[] => {
   const normalizedText = normalizeSongText(text || '').trim();
   if (!normalizedText) {
     return [];
@@ -77,25 +77,27 @@ const SelectableLyrics = ({
         {sections.map((section) => {
           const selected = selectedId === section.id;
           return (
-            <Text
+            <Pressable
               key={section.id}
-              selectable
-              selectionColor={selectionColor}
+              delayLongPress={360}
               onLongPress={() => {
                 setSelectedId(section.id);
                 onSelectSection(section);
               }}
-              style={[
-                style,
-                {
-                  marginBottom: 18,
-                  borderRadius: 16,
-                  backgroundColor: selected ? `${selectionColor}24` : 'transparent',
-                },
-              ]}
+              style={({ pressed }) => ({
+                marginBottom: 18,
+                borderRadius: 16,
+                backgroundColor: selected || pressed ? `${selectionColor}24` : 'transparent',
+              })}
             >
-              {section.text}
-            </Text>
+              <Text
+                selectable={Platform.OS !== 'android'}
+                selectionColor={selectionColor}
+                style={style}
+              >
+                {section.text}
+              </Text>
+            </Pressable>
           );
         })}
       </View>

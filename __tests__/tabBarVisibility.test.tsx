@@ -1,0 +1,24 @@
+import React from 'react';
+import { act, create } from 'react-test-renderer';
+import { Pressable, Text } from 'react-native';
+import GlassTabBar from '../src/components/glass/GlassTabBar';
+const mockTheme = { isDarkMode: false, accent: '#abc', text: '#111', mutedText: '#777', base: '#fff', horizon: '#aaa' };
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
+jest.mock('../src/components/glass/GlassBackground', () => ({ useGlassTheme: () => mockTheme, glassSurface: () => ({}), GlassGradientBorder: () => null }));
+jest.mock('../src/utils/platformUtils', () => ({ getNokiaFontName: () => 'Nokia' }));
+jest.mock('@react-native-community/blur', () => ({ BlurView: () => null }));
+jest.mock('react-native-heroicons/outline', () => ({ BookOpenIcon: () => null, Cog6ToothIcon: () => null, HeartIcon: () => null, MusicalNoteIcon: () => null, PlayIcon: () => null }));
+jest.mock('react-native-svg', () => ({ __esModule: true, default: () => null, Defs: () => null, LinearGradient: () => null, Rect: () => null, Stop: () => null }));
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+it('keeps all tabs visible on a song detail route and through a theme change', () => {
+  const routes = ['Hymnals','Hagerigna','Favorites','Music','Settings'].map((name) => ({ name, key: name, state: { index: 0, routes: [{ name: 'SongDetail', key: 'detail' }] } }));
+  const props: any = { state: { index: 0, routes }, descriptors: Object.fromEntries(routes.map((route) => [route.key, { options: { tabBarStyle: { display: 'none' } } }])), navigation: { emit: jest.fn(), navigate: jest.fn() } };
+  let root!: ReturnType<typeof create>;
+  act(() => { root = create(<GlassTabBar {...props} />); });
+  expect(root.root.findAllByType(Pressable)).toHaveLength(5);
+  mockTheme.isDarkMode = true; mockTheme.accent = '#fed';
+  act(() => root.update(<GlassTabBar {...props} />));
+  expect(root.root.findAllByType(Pressable)).toHaveLength(5);
+  expect(root.root.findAllByType(Text).map((node) => node.props.children)).toEqual(['Hymns','Songs','Favorites','Music','Settings']);
+  act(() => root.unmount());
+});

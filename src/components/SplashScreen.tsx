@@ -16,20 +16,20 @@ const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
     // Fade in animation
     Animated.timing(fadeAnim, {
       toValue: 1,
-      duration: 500,
+      duration: 180,
       useNativeDriver: true,
     }).start();
 
-    // Auto-hide after 2 seconds
+    // Keep branding brief so the first screen is available promptly.
     const timer = setTimeout(() => {
       Animated.timing(fadeAnim, {
         toValue: 0,
-        duration: 500,
+        duration: 180,
         useNativeDriver: true,
       }).start(() => {
         onFinish();
       });
-    }, 3000);
+    }, 350);
 
     return () => clearTimeout(timer);
   }, [fadeAnim, onFinish]);
@@ -51,14 +51,14 @@ const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
         resizeMode="contain"
       />
       
-      {/* Amharic Text */}
+      {/* App name */}
       <Text style={[
         tw`text-center font-nokia-bold text-3xl leading-8`,
         {
           color: isDarkMode ? '#FDFDFD' : '#1A2024',
         }
       ]}>
-        ሃገርኛ እና ውዳሴ
+        Mezmur SDA
       </Text>
       <Text style={[
         tw`text-center font-nokia-ultraLight text-xl leading-8 text-accent-6`
@@ -69,4 +69,4 @@ const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
   );
 };
 
-export default SplashScreen; 
+export default SplashScreen;

@@ -1,4 +1,6 @@
+import { embeddedVideoNavigation } from '../../utils/embeddedVideoNavigation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -9,12 +11,14 @@ import {
   RefreshControl,
   useWindowDimensions,
   Platform,
+  Pressable,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
 import {
   MusicalNoteIcon,
   PlayIcon,
+  PauseIcon,
 } from 'react-native-heroicons/outline';
 import { useBottomContentPadding } from '../../utils/platformUtils';
 import tw from '../../../tailwind';
@@ -22,10 +26,10 @@ import YoutubePlayer from 'react-native-youtube-iframe';
 import { youtubeService, YouTubeLink } from '../../services/youtubeService';
 import { GlassBackground, GlassGradientBorder, glassSurface, useGlassTheme } from '../glass/GlassBackground';
 
-const MusicPlayer = () => {
+const MusicPlayer = ({ embedded = false }: { embedded?: boolean }) => {
   const glass = useGlassTheme();
   const insets = useSafeAreaInsets();
-  const headerTopPadding = Platform.OS === 'android' ? Math.max(insets.top + 8, 18) : Math.max(insets.top + 8, 16);
+  const headerTopPadding = embedded ? 18 : Platform.OS === 'android' ? Math.max(insets.top + 8, 18) : Math.max(insets.top + 8, 16);
   const contentBottomPadding = useBottomContentPadding(24);
   const { width } = useWindowDimensions();
 
@@ -36,9 +40,21 @@ const MusicPlayer = () => {
   const [error, setError] = useState<string | null>(null);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const wasOnlineRef = useRef<boolean | null>(null);
+  const hasLoadedRef = useRef(false);
+  const selectedIdRef = useRef<string | null>(null);
+  selectedIdRef.current = selectedId;
 
-  const playerWidth = Math.min(width - 40, 640);
-  const playerHeight = Math.round(playerWidth * 0.56);
+  const [compact, setCompact] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const scrollOffset = useRef(0);
+  const listRef = useRef<FlatList<YouTubeLink>>(null);
+  const expandVideo = () => { setCompact(false); listRef.current?.scrollToOffset({ offset: 0, animated: true }); };
+  // Resize the preview window, never the iframe viewport or its controls.
+  const playerWidth = Math.max(200, Math.min(width - 72, 640));
+  const playerHeight = Math.max(200, Math.round(playerWidth * .56));
+  const previewWidth = compact ? Math.min(160, width * .42) : playerWidth;
+  const previewHeight = compact ? Math.round(previewWidth * .56) : playerHeight;
+  const playInsideApp = () => { expandVideo(); setPlaying(true); };
 
   const selectedLink = useMemo(
     () => links.find((link) => link.id === selectedId) ?? links[0],
@@ -55,10 +71,14 @@ const MusicPlayer = () => {
     setPlayerError(null);
   }, [links, selectedId]);
 
+  useEffect(() => { setPlaying(false); }, [selectedId]);
+
   const fetchLinks = useCallback(
-    async (isRefresh = false) => {
+    async (isRefresh = false, silent = false) => {
       try {
-        if (isRefresh) {
+        if (silent) {
+          // Keep the current list visible while checking for new videos.
+        } else if (isRefresh) {
           setRefreshing(true);
         } else {
           setLoading(true);
@@ -92,7 +112,7 @@ const MusicPlayer = () => {
           return;
         }
 
-        const hasCurrent = selectedId ? resolved.some((link) => link.id === selectedId) : false;
+        const hasCurrent = selectedIdRef.current ? resolved.some((link) => link.id === selectedIdRef.current) : false;
         if (!hasCurrent) {
           const dailyRandom = await youtubeService.getDailyRandomLink(resolved);
           if (dailyRandom) {
@@ -104,23 +124,14 @@ const MusicPlayer = () => {
         setRefreshing(false);
       }
     },
-    [selectedId]
+    []
   );
 
-  useEffect(() => {
-    let isActive = true;
-    const run = async () => {
-      if (!isActive) {
-        return;
-      }
-      await fetchLinks(false);
-    };
-
-    run();
-    return () => {
-      isActive = false;
-    };
-  }, [fetchLinks]);
+  useFocusEffect(useCallback(() => {
+    const silent = hasLoadedRef.current;
+    hasLoadedRef.current = true;
+    fetchLinks(false, silent).catch(() => setLoading(false));
+  }, [fetchLinks]));
 
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
@@ -152,7 +163,7 @@ const MusicPlayer = () => {
 
   const renderPinnedTop = () => (
     <View style={[tw`px-5 pb-4`, { paddingTop: headerTopPadding }]}>
-      <View style={tw`flex-row items-center mb-4`}>
+      <View style={[tw`flex-row items-center mb-4`, compact ? { height: 0, marginBottom: 0, overflow: 'hidden' } : null]}>
         <MusicalNoteIcon size={28} color={glass.accent} />
         <Text style={[tw`text-2xl font-nokia-bold ml-3`, { color: glass.text }]}>
           Music Videos
@@ -164,23 +175,37 @@ const MusicPlayer = () => {
           <ActivityIndicator size="large" color={tw.color('accent-6')} />
         </View>
       ) : selectedLink ? (
-        <View style={[dynamicStyles.card, tw`p-4`]}>
+        <View style={[dynamicStyles.card, tw`p-4`, compact ? { flexDirection: 'row-reverse', alignItems: 'center', gap: 12 } : null]}>
           <GlassGradientBorder radius={24} />
-          <Text style={[dynamicStyles.title, tw`mb-3`]} numberOfLines={2}>
-            {selectedLink.title}
-          </Text>
+          <View style={compact ? { flex: 1 } : undefined}>
+            <Text style={[dynamicStyles.title, compact ? null : tw`mb-3`]} numberOfLines={1}>{selectedLink.title}</Text>
+            {compact ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={playing ? 'Pause video' : 'Play video inside app'} onPress={() => setPlaying((value) => !value)} style={{ width: 48, height: 48, borderRadius: 24, marginTop: 6, backgroundColor: glass.accent, alignItems: 'center', justifyContent: 'center' }}>{playing ? <PauseIcon size={26} color="#FFFFFF" /> : <PlayIcon size={26} color="#FFFFFF" />}</TouchableOpacity> : null}
+          </View>
           <View style={tw`items-center`}>
-            <View style={tw`overflow-hidden rounded-xl bg-black`}>
+            <View style={[tw`overflow-hidden rounded-xl bg-black`, { width: previewWidth, height: previewHeight }]}>
+              <View style={{ width: playerWidth, height: playerHeight, marginLeft: -(playerWidth - previewWidth) / 2, marginTop: -(playerHeight - previewHeight) / 2 }}>
               <YoutubePlayer
                 key={selectedLink.id}
                 height={playerHeight}
                 width={playerWidth}
-                play={false}
+                play={playing}
+                onChangeState={(state: string) => {
+                  if (state === 'playing') setPlaying(true);
+                  else if (state === 'paused' || state === 'ended') setPlaying(false);
+                }}
                 videoId={selectedLink.videoId}
                 forceAndroidAutoplay
                 webViewProps={{
                   mediaPlaybackRequiresUserAction: false,
                   allowsInlineMediaPlayback: true,
+                  originWhitelist: ['*'],
+                  setSupportMultipleWindows: false,
+                  onOpenWindow: () => playInsideApp(),
+                  onShouldStartLoadWithRequest: (request: { url: string }) => {
+                    const action = embeddedVideoNavigation(request.url);
+                    if (action === 'play') playInsideApp();
+                    return action === 'allow';
+                  },
                 }}
                 initialPlayerParams={{
                   controls: true,
@@ -200,6 +225,8 @@ const MusicPlayer = () => {
                   setPlayerError('Unable to load this video. Please try another one.');
                 }}
               />
+              </View>
+              {compact ? <Pressable accessibilityRole="button" accessibilityLabel="Expand playing video" onPress={expandVideo} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} /> : null}
             </View>
           </View>
           {playerError ? (
@@ -207,7 +234,7 @@ const MusicPlayer = () => {
               {playerError}
             </Text>
           ) : null}
-          {selectedLink.channelTitle ? (
+          {!compact && selectedLink.channelTitle ? (
             <Text style={[dynamicStyles.subtitle, tw`mt-3`]} numberOfLines={1}>
               {selectedLink.channelTitle}
             </Text>
@@ -240,7 +267,9 @@ const MusicPlayer = () => {
       <TouchableOpacity
         onPress={() => {
           setPlayerError(null);
+          setPlaying(false);
           setSelectedId(item.id);
+          expandVideo();
         }}
         style={[
           tw`flex-row items-center mx-5 mb-3 p-3 rounded-2xl`,
@@ -287,6 +316,13 @@ const MusicPlayer = () => {
       <SafeAreaView style={tw`flex-1`} edges={['left', 'right']}>
         {renderPinnedTop()}
         <FlatList
+          ref={listRef}
+          scrollEventThrottle={32}
+          onScroll={({ nativeEvent }) => {
+            const offset = nativeEvent.contentOffset.y;
+            if (offset > 50 && offset - scrollOffset.current > 6) setCompact(true);
+            scrollOffset.current = offset;
+          }}
           data={links}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}

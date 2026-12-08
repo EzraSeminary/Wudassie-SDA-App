@@ -50,34 +50,65 @@ const getSdaIdOrder = (id?: string): number => {
   return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
 };
 
+const getHymnalIdNumber = (id?: string): number | null => {
+  const match = String(id || '').match(/^hymnal-(\d+)$/);
+  return match ? Number(match[1]) : null;
+};
+
 const getBackendId = (item: { id?: string; backendId?: string }) => item.backendId || item.id;
 
+const getPositiveNumber = (value: unknown): number | null => {
+  const number = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(number) && number > 0 ? number : null;
+};
+
 const normalizeSDAHymns = (items: SDAHymn[]): SDAHymn[] => {
-  return items
+  const sortedItems = items
     .map((item, originalIndex) => ({
       ...item,
       backendId: getBackendId(item),
       originalIndex,
+      explicitNumber: getPositiveNumber(item.number),
       idOrder: getSdaIdOrder(item.id),
     }))
     .sort((a, b) => {
+      if (a.explicitNumber !== null && b.explicitNumber !== null && a.explicitNumber !== b.explicitNumber) {
+        return a.explicitNumber - b.explicitNumber;
+      }
+      if (a.explicitNumber !== null && b.explicitNumber === null) {
+        return -1;
+      }
+      if (a.explicitNumber === null && b.explicitNumber !== null) {
+        return 1;
+      }
       if (a.idOrder === b.idOrder) {
         return a.originalIndex - b.originalIndex;
       }
       return a.idOrder - b.idOrder;
-    })
-    .map(({ originalIndex: _originalIndex, idOrder, ...item }, index) => {
-      const resolvedNumber = Number.isFinite(idOrder) && idOrder !== Number.MAX_SAFE_INTEGER
-        ? idOrder + 1
-        : (item.number ?? index + 1);
-
-      return {
-        ...item,
-        id: `hymnal-${resolvedNumber}`,
-        backendId: item.backendId,
-        number: resolvedNumber,
-      };
     });
+
+  const firstExplicitNumber = sortedItems[0]?.explicitNumber;
+  const hasSequentialOffset = firstExplicitNumber !== null
+    && firstExplicitNumber !== undefined
+    && firstExplicitNumber > 1
+    && sortedItems.every((item, index) => item.explicitNumber === firstExplicitNumber + index);
+
+  return sortedItems.map(({ originalIndex: _originalIndex, explicitNumber, idOrder, ...item }, index) => {
+    const resolvedNumber = hasSequentialOffset
+      ? index + 1
+      : explicitNumber
+        ?? getHymnalIdNumber(item.id)
+        ?? (Number.isFinite(idOrder) && idOrder !== Number.MAX_SAFE_INTEGER
+          ? idOrder + 1
+          : index + 1);
+
+    return {
+      ...item,
+      id: `hymnal-${resolvedNumber}`,
+      backendId: item.backendId,
+      number: resolvedNumber,
+    };
+  });
 };
 
 const toBooleanFlag = (value: unknown): boolean => {

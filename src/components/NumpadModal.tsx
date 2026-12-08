@@ -1,11 +1,14 @@
-import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
-import BottomSheet, { BottomSheetBackdrop, BottomSheetView } from '@gorhom/bottom-sheet';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
+import { Modal, Pressable, Platform, StyleSheet, View, Text, TouchableOpacity as NativeTouchableOpacity } from 'react-native';
+import BottomSheet, { BottomSheetBackdrop, BottomSheetView, TouchableOpacity as SheetTouchableOpacity } from '@gorhom/bottom-sheet';
 import { BlurView } from '@react-native-community/blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import tw from '../../tailwind';
 import { XMarkIcon } from 'react-native-heroicons/outline';
 import { glassSurface, useGlassTheme } from './glass/GlassBackground';
+
+const TouchableOpacity = Platform.OS === 'android' ? NativeTouchableOpacity : SheetTouchableOpacity;
+const ContentView = Platform.OS === 'android' ? View : BottomSheetView;
 
 interface NumpadModalProps {
   visible: boolean;
@@ -15,8 +18,7 @@ interface NumpadModalProps {
   title: string;
 }
 
-const NumpadModal: React.FC<NumpadModalProps> = ({
-  visible,
+const NumpadSheet: React.FC<NumpadModalProps> = ({
   onClose,
   onJumpToSong,
   maxSongs,
@@ -27,26 +29,23 @@ const NumpadModal: React.FC<NumpadModalProps> = ({
   const insets = useSafeAreaInsets();
   const bottomSheetRef = useRef<BottomSheet>(null);
 
+  const hasOpened = useRef(false);
+  const pendingSong = useRef<number | null>(null);
+
   // Snap points for the bottom sheet
   const snapPoints = useMemo(() => ['76%'], []);
 
-  // Open/close bottom sheet based on visible prop
-  useEffect(() => {
-    if (visible) {
-      bottomSheetRef.current?.expand();
-    } else {
-      bottomSheetRef.current?.close();
-      setInputValue('');
-    }
-  }, [visible]);
-
   // Handle sheet changes
   const handleSheetChanges = useCallback((index: number) => {
-    if (index === -1) {
+    if (index >= 0) hasOpened.current = true;
+    if (index === -1 && hasOpened.current) {
       setInputValue('');
       onClose();
+      const number = pendingSong.current;
+      pendingSong.current = null;
+      if (number !== null) requestAnimationFrame(() => onJumpToSong(number));
     }
-  }, [onClose]);
+  }, [onClose, onJumpToSong]);
 
   const handleNumberPress = (number: string) => {
     if (inputValue.length < 4) { // Limit to 4 digits
@@ -65,13 +64,18 @@ const NumpadModal: React.FC<NumpadModalProps> = ({
   const handleGo = () => {
     const songNumber = parseInt(inputValue, 10);
     if (songNumber >= 1 && songNumber <= maxSongs) {
-      onJumpToSong(songNumber);
-      setInputValue('');
+      if (Platform.OS === 'android') {
+        onClose();
+        requestAnimationFrame(() => onJumpToSong(songNumber));
+        return;
+      }
+      pendingSong.current = songNumber;
       bottomSheetRef.current?.close();
     }
   };
 
   const handleClose = () => {
+    if (Platform.OS === 'android') { onClose(); return; }
     setInputValue('');
     bottomSheetRef.current?.close();
   };
@@ -98,22 +102,22 @@ const NumpadModal: React.FC<NumpadModalProps> = ({
           props.style,
           styles.sheetBackground,
           {
-            backgroundColor: glass.glass,
+            backgroundColor: Platform.OS === 'android' ? glass.base : glass.glass,
             borderColor: glass.border,
           },
         ]}
       >
-        <BlurView
+        {Platform.OS === 'ios' ? <BlurView
           pointerEvents="none"
           blurType={glass.isDarkMode ? 'dark' : 'light'}
           blurAmount={24}
           overlayColor={glass.strongGlass}
           reducedTransparencyFallbackColor={glass.strongGlass}
           style={styles.sheetBlur}
-        />
+        /> : null}
       </View>
     ),
-    [glass.border, glass.glass, glass.isDarkMode, glass.strongGlass],
+    [glass.base, glass.border, glass.glass, glass.isDarkMode, glass.strongGlass],
   );
 
   const isValidNumber = () => {
@@ -121,22 +125,11 @@ const NumpadModal: React.FC<NumpadModalProps> = ({
     return inputValue !== '' && num >= 1 && num <= maxSongs;
   };
 
-  return (
-    <BottomSheet
-      ref={bottomSheetRef}
-      index={visible ? 0 : -1}
-      snapPoints={snapPoints}
-      onChange={handleSheetChanges}
-      enablePanDownToClose={true}
-      backdropComponent={renderBackdrop}
-      backgroundComponent={renderBackground}
-      handleIndicatorStyle={[styles.handleIndicator, { backgroundColor: glass.border }]}
-      bottomInset={0}
-    >
-      <BottomSheetView style={[
+  const content = (
+      <ContentView style={[
         tw`flex-1 px-5`,
         styles.content,
-        { paddingBottom: Math.max(insets.bottom, 8) + 88 },
+        { paddingBottom: Math.max(insets.bottom, 8) + 12 },
       ]}>
         {/* Header */}
         <View style={tw`flex-row justify-between items-center mb-4 px-1`}>
@@ -267,9 +260,36 @@ const NumpadModal: React.FC<NumpadModalProps> = ({
         </View>
 
         {/* no extra spacer here — BottomSheet bottomInset is set to 0 so sheet sits flush */}
-      </BottomSheetView>
+      </ContentView>
+  );
+  if (Platform.OS === 'android') return (
+    <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={handleClose}>
+      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+        <Pressable accessibilityLabel="Close number pad" onPress={handleClose} style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.5)' }]} />
+        <View style={[styles.sheetBackground, { height: '76%', backgroundColor: glass.base, borderColor: glass.border }]}>
+          <View style={{ height: 24, alignItems: 'center', justifyContent: 'center' }}><View style={[styles.handleIndicator, { backgroundColor: glass.border }]} /></View>
+          {content}
+        </View>
+      </View>
+    </Modal>
+  );
+  return (
+    <BottomSheet
+      ref={bottomSheetRef}
+      index={0}
+      enableDynamicSizing={false}
+      snapPoints={snapPoints}
+      onChange={handleSheetChanges}
+      enablePanDownToClose={true}
+      backdropComponent={renderBackdrop}
+      backgroundComponent={renderBackground}
+      handleIndicatorStyle={[styles.handleIndicator, { backgroundColor: glass.border }]}
+      bottomInset={0}
+    >
+      {content}
     </BottomSheet>
   );
+
 };
 
 const styles = StyleSheet.create({
@@ -297,8 +317,10 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   keypad: {
-    marginTop: 'auto',
+    marginTop: 16,
   },
 });
+
+const NumpadModal: React.FC<NumpadModalProps> = (props) => props.visible ? <NumpadSheet {...props} /> : null;
 
 export default NumpadModal;
