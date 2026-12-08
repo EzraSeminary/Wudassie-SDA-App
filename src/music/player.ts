@@ -1,4 +1,4 @@
-import { NativeModules } from 'react-native';
+import { AppState, NativeModules, Platform } from 'react-native';
 import type { MusicTrack, RepeatSetting } from './types';
 
 // Do not load the native package until its module is present. This keeps a Metro
@@ -15,6 +15,14 @@ export const musicPlayer = {
   isAvailable: nativeModuleAvailable,
   async setup() {
     if (!setupPromise) setupPromise = (async () => {
+      if (Platform.OS === 'android' && AppState.currentState !== 'active') {
+        await new Promise<void>((resolve) => {
+          const subscription = AppState.addEventListener('change', (state) => {
+            if (state === 'active') { subscription.remove(); resolve(); }
+          });
+          if (AppState.currentState === 'active') { subscription.remove(); resolve(); }
+        });
+      }
       const { default: TrackPlayer, AppKilledPlaybackBehavior, Capability, IOSCategory, IOSCategoryMode } = nativePlayer();
       try { await TrackPlayer.setupPlayer({ minBuffer: 15, maxBuffer: 45, playBuffer: 2.5, autoHandleInterruptions: true, iosCategory: IOSCategory.Playback, iosCategoryMode: IOSCategoryMode.Default }); }
       catch (error: any) { if (!String(error?.message ?? error).toLowerCase().includes('already')) throw error; }
@@ -23,7 +31,7 @@ export const musicPlayer = {
         compactCapabilities: [Capability.Play, Capability.Pause, Capability.SkipToNext], progressUpdateEventInterval: 1, forwardJumpInterval: 15, backwardJumpInterval: 15,
         android: { appKilledPlaybackBehavior: AppKilledPlaybackBehavior.PausePlayback, alwaysPauseOnInterruption: true },
       });
-    })();
+    })().catch((error) => { setupPromise = null; throw error; });
     return setupPromise;
   },
   async playTracks(tracks: MusicTrack[], startIndex = 0, shuffle = false) {

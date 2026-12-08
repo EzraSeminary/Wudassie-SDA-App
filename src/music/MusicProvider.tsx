@@ -1,3 +1,4 @@
+import { AppState } from 'react-native';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { musicDownloads } from './downloads';
 import { musicApi } from './musicApi';
@@ -90,7 +91,11 @@ export const MusicProvider = ({ children }: { children: React.ReactNode }) => {
 
   useEffect(() => {
     let mounted = true;
+    let initializing = false;
+    let initialized = false;
     const initialize = async () => {
+      if (!mounted || initializing || initialized) return;
+      initializing = true;
       try {
         await musicPlayer.setup();
         const [active, currentQueue, index, progress, state, nextFavorites, nextHistory, nextPlaylists, nextDownloads] = await Promise.all([
@@ -110,13 +115,16 @@ export const MusicProvider = ({ children }: { children: React.ReactNode }) => {
         setHistory(nextHistory);
         setPlaylists(nextPlaylists);
         setDownloads(nextDownloads);
+        initialized = true;
+        setError(undefined);
         setReady(true);
       } catch (setupError: any) {
         if (mounted) setError('Audio player could not start. Please restart the app and try again.');
-      }
+      } finally { initializing = false; }
     };
     initialize();
-    return () => { mounted = false; };
+    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') initialize(); });
+    return () => { mounted = false; subscription.remove(); };
   }, []);
 
   useEffect(() => {
